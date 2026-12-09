@@ -4,3 +4,5 @@
 *.inc linguist-language=gas
 *.seq linguist-language=gas
 include/audio/aseq.h linguist-language=gas
+*.sh text eol=lf
+

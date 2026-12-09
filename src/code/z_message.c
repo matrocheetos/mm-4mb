@@ -1,5 +1,6 @@
 #include "z64message.h"
 #include "global.h"
+#include "mm4mb_config.h"
 
 #include "gfxalloc.h"
 #include "message_data_static.h"
@@ -113,6 +114,7 @@ u16 gBombersNotebookWeekEventFlags[BOMBERS_NOTEBOOK_EVENT_MAX] = {
 #undef DEFINE_PERSON
 #undef DEFINE_EVENT
 
+#if !MM_4MB_MODE
 #define DEFINE_MESSAGE(textId, type, yPos, msg) { textId, (((type) & 0xF) << 4) | ((yPos) & 0xF), _message_##textId },
 
 MessageTableEntry sMessageTableNES[] = {
@@ -121,6 +123,7 @@ MessageTableEntry sMessageTableNES[] = {
 };
 
 #undef DEFINE_MESSAGE
+#endif
 
 #define DEFINE_MESSAGE(textId, type, yPos, msg) \
     { textId, (((type) & 0xF) << 4) | ((yPos) & 0xF), _message_##textId##_staff },
@@ -1145,6 +1148,7 @@ static u8 sButtonColorIndicesJPN[] = { 2, 1, 3, 6, 6, 6, 3, 3, 3, 3, 1, 6 };
 
 #define MESSAGE_ITEM_NONE 9999
 
+#if MM_VERSION < N64_US
 void Message_DrawTextDefault(PlayState* play, Gfx** gfxP) {
     MessageContext* msgCtx = &play->msgCtx;
     u16 j;
@@ -1633,6 +1637,7 @@ void Message_DrawTextDefault(PlayState* play, Gfx** gfxP) {
     }
     *gfxP = gfx;
 }
+#endif
 
 s16 D_801CFF70[LANGUAGE_MAX] = {
     4,    // LANGUAGE_JPN
@@ -2255,8 +2260,11 @@ void Message_Decode(PlayState* play) {
     msgCtx->textDelay = msgCtx->textDelayTimer;
     msgCtx->textFade = 0;
     spC0 = 0.0f;
+#if !MM_4MB_MODE
     font->unk_11D88 = (font->unk_11D88 ^ 1) & 1;
+#endif
 
+#if MM_VERSION < N64_US
     if ((gSaveContext.options.language == LANGUAGE_JPN) && !msgCtx->textIsCredits) {
         lineNum = 0;
         numLines = 0;
@@ -3106,6 +3114,9 @@ void Message_Decode(PlayState* play) {
             msgCtx->msgBufPos++;
         }
     } else if (msgCtx->textIsCredits) {
+#else
+    if (msgCtx->textIsCredits) {
+#endif
         Message_DecodeCredits(play);
     } else {
 #if MM_VERSION >= N64_US
@@ -4141,9 +4152,13 @@ void Message_DrawOcarinaButtons(PlayState* play, Gfx** gfxP) {
 }
 
 void Message_DrawText(PlayState* play, Gfx** gfxP) {
+#if MM_VERSION < N64_US
     if ((gSaveContext.options.language == LANGUAGE_JPN) && !play->msgCtx.textIsCredits) {
         Message_DrawTextDefault(play, gfxP);
     } else if (play->msgCtx.textIsCredits) {
+#else
+    if (play->msgCtx.textIsCredits) {
+#endif
         Message_DrawTextCredits(play, gfxP);
     } else {
 #if MM_VERSION >= N64_US
@@ -6092,7 +6107,11 @@ void Message_Update(PlayState* play) {
 }
 
 void Message_SetTables(PlayState* play) {
+#if MM_4MB_MODE
+    play->msgCtx.messageTableNES = NULL;
+#else
     play->msgCtx.messageTableNES = sMessageTableNES;
+#endif
     play->msgCtx.messageTableCredits = sMessageTableCredits;
 }
 
@@ -6114,7 +6133,11 @@ void Message_Init(PlayState* play) {
 
     View_Init(&msgCtx->view, play->state.gfxCtx);
 
+#if MM_4MB_MODE
+    msgCtx->textboxSegment = THA_AllocTailAlign16(&play->state.tha, 0x2200);
+#else
     msgCtx->textboxSegment = THA_AllocTailAlign16(&play->state.tha, 0x13C00);
+#endif
 
     font = &play->msgCtx.font;
     Font_LoadOrderedFont(&play->msgCtx.font);

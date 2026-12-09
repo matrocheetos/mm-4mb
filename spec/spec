@@ -589,6 +589,15 @@ beginseg
     number 8
 endseg
 
+#if MM_4MB_MODE
+beginseg
+    name "message_table_nes"
+    romalign 0x1000
+    include "$(BUILD_DIR)/src/code/mm4mb_msg_table.o"
+    number 9
+endseg
+#endif
+
 beginseg
     name "staff_message_data_static"
     romalign 0x1000
@@ -641,7 +650,9 @@ beginseg
     include "$(BUILD_DIR)/src/code/z_fireobj.o"
     include "$(BUILD_DIR)/src/code/z_game_dlftbls.o"
     include "$(BUILD_DIR)/src/code/z_horse.o"
+#if !MM_4MB_MODE
     include "$(BUILD_DIR)/src/code/z_jpeg.o"
+#endif
     include "$(BUILD_DIR)/src/code/z_kaleido_setup.o"
     include "$(BUILD_DIR)/src/code/z_kanfont.o"
     include "$(BUILD_DIR)/src/code/z_kankyo.o"
@@ -768,8 +779,10 @@ beginseg
     include "$(BUILD_DIR)/src/audio/sequence.o"
     include "$(BUILD_DIR)/src/audio/session_config.o"
     include "$(BUILD_DIR)/src/audio/session_init.o"
+#if !MM_4MB_MODE
     include "$(BUILD_DIR)/src/code/jpegutils.o"
     include "$(BUILD_DIR)/src/code/jpegdecoder.o"
+#endif
     include "$(BUILD_DIR)/src/code/z_game_over.o"
     include "$(BUILD_DIR)/src/code/z_construct.o"
 #if MM_4MB_MEM_HUD
@@ -785,7 +798,9 @@ beginseg
 #endif
     include "$(BUILD_DIR)/rsp/gspF3DZEX2.NoN.PosLight.fifo.o"
     include "$(BUILD_DIR)/rsp/gspS2DEX2.fifo.o"
+#if !MM_4MB_MODE
     include "$(BUILD_DIR)/rsp/njpgdspMain.o"
+#endif
 endseg
 
 // The game expects all the segments after the `code` segment and before the first overlay to be `NOLOAD` ones

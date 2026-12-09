@@ -34,13 +34,17 @@ typedef struct GfxMasterList {
 typedef struct GfxPool {
     /* 0x00000 */ u16 headMagic; // GFXPOOL_HEAD_MAGIC
     /* 0x00008 */ GfxMasterList master;
+#if MM_4MB_MODE
+    Gfx polyXluBuffer[0x600];
+    Gfx overlayBuffer[0x300];
+    Gfx workBuffer[0x40];
+    Gfx debugBuffer[0x40];
+    Gfx polyOpaBuffer[0x1200];
+#else
     /* 0x00308 */ Gfx polyXluBuffer[0x800];
     /* 0x04308 */ Gfx overlayBuffer[0x400];
     /* 0x06308 */ Gfx workBuffer[0x40];
     /* 0x06508 */ Gfx debugBuffer[0x40];
-#if MM_4MB_MODE
-    /* 0x06708 */ Gfx polyOpaBuffer[0x1800];
-#else
     /* 0x06708 */ Gfx polyOpaBuffer[0x3380];
 #endif
     /* 0x20308 */ u16 tailMagic; // GFXPOOL_TAIL_MAGIC

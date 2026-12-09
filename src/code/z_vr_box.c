@@ -254,19 +254,15 @@ void Skybox_Setup(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) 
             size_t cloudSize = SEGMENT_ROM_SIZE(d2_cloud_static);
             size_t fineSize = SEGMENT_ROM_SIZE(d2_fine_static);
             size_t palSize = SEGMENT_ROM_SIZE(d2_fine_pal_static);
-            size_t totalSize = ALIGN16(cloudSize) + ALIGN16(fineSize) + ALIGN16(palSize);
+            size_t texSize = MAX(cloudSize, fineSize);
+            size_t totalSize = ALIGN16(texSize) + ALIGN16(palSize);
             u8* skyboxBuf = THA_AllocTailAlign16(&gameState->tha, totalSize);
 
-            // Send a DMA request for the cloudy sky texture
             skyboxCtx->staticSegments[0] = skyboxBuf;
-            DmaMgr_RequestSync(skyboxCtx->staticSegments[0], SEGMENT_ROM_START(d2_cloud_static), cloudSize);
+            skyboxCtx->staticSegments[1] = skyboxBuf;
+            DmaMgr_RequestSync(skyboxCtx->staticSegments[0], SEGMENT_ROM_START(d2_fine_static), fineSize);
 
-            // Send a DMA request for the clear sky texture
-            skyboxCtx->staticSegments[1] = skyboxBuf + ALIGN16(cloudSize);
-            DmaMgr_RequestSync(skyboxCtx->staticSegments[1], SEGMENT_ROM_START(d2_fine_static), fineSize);
-
-            // Send a DMA request for the skybox palette
-            skyboxCtx->palette = (u8*)skyboxCtx->staticSegments[1] + ALIGN16(fineSize);
+            skyboxCtx->palette = skyboxBuf + ALIGN16(texSize);
             DmaMgr_RequestSync(skyboxCtx->palette, SEGMENT_ROM_START(d2_fine_pal_static), palSize);
         }
 #else
@@ -333,6 +329,7 @@ void Skybox_Reload(PlayState* play, SkyboxContext* skyboxCtx, s16 skyboxId) {
             }
 
             osRecvMesg(&skyboxCtx->loadQueue, NULL, OS_MESG_BLOCK);
+#if !MM_4MB_DYNAMIC_SKYBOX
             osCreateMesgQueue(&skyboxCtx->loadQueue, skyboxCtx->loadMsg, ARRAY_COUNT(skyboxCtx->loadMsg));
 
             if (play->envCtx.skybox2Index == 0) {
@@ -350,6 +347,7 @@ void Skybox_Reload(PlayState* play, SkyboxContext* skyboxCtx, s16 skyboxId) {
             }
 
             osRecvMesg(&skyboxCtx->loadQueue, NULL, OS_MESG_BLOCK);
+#endif
             osCreateMesgQueue(&skyboxCtx->loadQueue, skyboxCtx->loadMsg, ARRAY_COUNT(skyboxCtx->loadMsg));
 
             size = SEGMENT_ROM_SIZE(d2_fine_pal_static);

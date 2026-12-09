@@ -1,4 +1,6 @@
 #include "global.h"
+#include "mm4mb_config.h"
+#include "segment_symbols.h"
 #include "message_data_fmt_nes.h"
 #include "message_data_static.h"
 #include "attributes.h"
@@ -19,6 +21,57 @@ f32 sNESFontWidths[160] = {
 void Message_FindMessageNES(PlayState* play, u16 textId) {
     MessageContext* msgCtx = &play->msgCtx;
     Font* font = &msgCtx->font;
+#if MM_4MB_MODE
+    MessageTableEntry chunk[256] ALIGNED(16);
+    uintptr_t romStart = SEGMENT_ROM_START(message_table_nes);
+    size_t tableSize = SEGMENT_ROM_SIZE(message_table_nes);
+    const char* baseSegment = NULL;
+    const char* fallbackStart = NULL;
+    const char* fallbackEnd = NULL;
+    uintptr_t offset = 0;
+
+    while (offset < tableSize) {
+        size_t chunkBytes = sizeof(chunk);
+        u32 count;
+        u32 i;
+
+        if ((tableSize - offset) < chunkBytes) {
+            chunkBytes = tableSize - offset;
+        }
+        DmaMgr_RequestSync(chunk, romStart + offset, chunkBytes);
+        count = chunkBytes / sizeof(MessageTableEntry);
+        if (count < 2) {
+            break;
+        }
+
+        if (offset == 0) {
+            baseSegment = chunk[0].segment;
+            fallbackStart = chunk[0].segment;
+            fallbackEnd = chunk[1].segment;
+        }
+
+        for (i = 0; i < count - 1; i++) {
+            if (chunk[i].textId == 0xFFFF) {
+                font->messageStart = fallbackStart - baseSegment;
+                font->messageEnd = fallbackEnd - fallbackStart;
+                return;
+            }
+            if (chunk[i].textId == textId) {
+                font->messageStart = chunk[i].segment - baseSegment;
+                font->messageEnd = chunk[i + 1].segment - chunk[i].segment;
+                return;
+            }
+        }
+
+        if (chunk[count - 1].textId == 0xFFFF) {
+            break;
+        }
+        offset += (count - 2) * sizeof(MessageTableEntry);
+    }
+
+    font->messageStart = fallbackStart - baseSegment;
+    font->messageEnd = fallbackEnd - fallbackStart;
+#else
     MessageTableEntry* msgEntry = msgCtx->messageTableNES;
     const char* segment = msgEntry->segment;
     const char* foundSegment;
@@ -42,6 +95,7 @@ void Message_FindMessageNES(PlayState* play, u16 textId) {
     nextSegment = msgEntry->segment;
     font->messageStart = foundSegment - segment;
     font->messageEnd = nextSegment - foundSegment;
+#endif
 }
 
 void Message_LoadCharNES(PlayState* play, u8 codePointIndex, s32* offset, f32* arg3, s16 decodedBufPos) {
@@ -1040,7 +1094,9 @@ void Message_DecodeNES(PlayState* play) {
     msgCtx->textDelay = msgCtx->textDelayTimer;
     msgCtx->textFade = false;
     spA4 = 0.0f;
+#if !MM_4MB_MODE
     font->unk_11D88 = (font->unk_11D88 ^ 1) & 1;
+#endif
     Message_DecodeHeader(play);
 
     while (true) {

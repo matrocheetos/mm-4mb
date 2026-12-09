@@ -512,7 +512,11 @@ void MapDisp_Init(PlayState* play) {
         sSceneNumRooms = play->roomList.count;
     }
     sMapDisp.texBuff0 = THA_AllocTailAlign16(&play->state.tha, 0x4000);
+#if MM_4MB_MODE
+    sMapDisp.texBuff1 = sMapDisp.texBuff0;
+#else
     sMapDisp.texBuff1 = THA_AllocTailAlign16(&play->state.tha, 0x4000);
+#endif
     MapDisp_AwaitGameplayDangeonKeep(play);
     if (!Map_IsInBossScene(play)) {
         sMapDisp.sceneMinX = 0;
@@ -914,11 +918,18 @@ void MapDisp_SwapRooms(s16 nextRoom) {
                     return;
 
                 case MAPDATA_MID_MAP_GRAND_STATIC:
+#if MM_4MB_MODE
+                    sMapDisp.minimapCurTex = sMapDisp.texBuff0;
+                    if (sMapDisp.minimapPrevTex == sMapDisp.texBuff0) {
+                        sMapDisp.minimapPrevTex = NULL;
+                    }
+#else
                     if (sMapDisp.minimapPrevTex == sMapDisp.texBuff0) {
                         sMapDisp.minimapCurTex = sMapDisp.texBuff1;
                     } else {
                         sMapDisp.minimapCurTex = sMapDisp.texBuff0;
                     }
+#endif
                     if (MapData_GetSizeOfMapGrandTex(nextMapDataRoom->mapId) != 0) {
                         CmpDma_LoadFile(SEGMENT_ROM_START(map_grand_static),
                                         MAPDATA_GET_MAP_GRAND_ID_FROM_MAP_ID(nextMapDataRoom->mapId),
@@ -1060,7 +1071,7 @@ void MapDisp_DrawMinimap(PlayState* play, s32 playerInitX, s32 playerInitZ, s32 
             if (MapDisp_CanDisplayMinimap(play)) {
                 MapDisp_DrawMinimapRoom(play, sMapDisp.minimapCurTex, sMapDisp.minimapCurX, sMapDisp.minimapCurY,
                                         sMapDisp.curRoom, 1.0f - (sMapDisp.swapAnimTimer * 0.05f));
-                if ((sMapDisp.curRoom != sMapDisp.prevRoom) &&
+                if ((sMapDisp.minimapPrevTex != NULL) && (sMapDisp.curRoom != sMapDisp.prevRoom) &&
                     MapDisp_AreRoomsSameStorey(sMapDisp.curRoom, sMapDisp.prevRoom)) {
                     MapDisp_DrawMinimapRoom(play, sMapDisp.minimapPrevTex, sMapDisp.minimapCurX + sMapDisp.minimapPrevX,
                                             sMapDisp.minimapCurY + sMapDisp.minimapPrevY, sMapDisp.prevRoom,

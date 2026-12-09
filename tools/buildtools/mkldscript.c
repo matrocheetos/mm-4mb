@@ -35,6 +35,7 @@ static void write_ld_script(FILE *fout)
     for (i = 0; i < g_segmentsCount; i++)
     {
         const struct Segment *seg = &g_segments[i];
+        bool gcSeg = (strcmp(seg->name, "boot") == 0) || (strcmp(seg->name, "code") == 0);
 
         // align start of ROM segment
         if (seg->fields & (1 << STMT_romalign))
@@ -66,7 +67,17 @@ static void write_ld_script(FILE *fout)
 
         for (j = 0; j < seg->includesCount; j++)
         {
-            fprintf(fout, "            %s (.text)\n", seg->includes[j].fpath);
+            if (gcSeg)
+            {
+                if (strcmp(seg->name, "boot") == 0 && j == 0)
+                    fprintf(fout, "            KEEP(%s (.text .text.*))\n", seg->includes[j].fpath);
+                else
+                    fprintf(fout, "            %s (.text .text.*)\n", seg->includes[j].fpath);
+            }
+            else
+            {
+                fprintf(fout, "            KEEP(%s (.text))\n", seg->includes[j].fpath);
+            }
             if (seg->includes[j].linkerPadding != 0)
                 fprintf(fout, "            . += 0x%X;\n", seg->includes[j].linkerPadding);
             fprintf(fout, "        . = ALIGN(0x10);\n");
@@ -80,8 +91,12 @@ static void write_ld_script(FILE *fout)
 
         for (j = 0; j < seg->includesCount; j++)
         {
-            fprintf(fout, "            %s (.data)\n"
-                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            if (gcSeg)
+                fprintf(fout, "            %s (.data .data.*)\n"
+                                "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            else
+                fprintf(fout, "            KEEP(%s (.data .data.*))\n"
+                                "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
         }
 
         fprintf(fout, "        _%sSegmentDataEnd = .;\n", seg->name);
@@ -100,11 +115,19 @@ static void write_ld_script(FILE *fout)
             // the beginning of the entire rodata area in order to remain consistent.
             // Inconsistencies will lead to various .rodata reloc crashes as a result of
             // either missing relocs or wrong relocs.
-            fprintf(fout, "            %s (.rodata)\n"
-                        "            %s (.rodata.str*)\n"
-                        "            %s (.rodata.cst*)\n"
-                        "        . = ALIGN(0x10);\n",
-                    seg->includes[j].fpath, seg->includes[j].fpath, seg->includes[j].fpath);
+            if (gcSeg)
+                fprintf(fout, "            %s (.rodata)\n"
+                            "            %s (.rodata.str*)\n"
+                            "            %s (.rodata.cst*)\n"
+                            "            %s (.rodata.*)\n"
+                            "        . = ALIGN(0x10);\n",
+                        seg->includes[j].fpath, seg->includes[j].fpath, seg->includes[j].fpath, seg->includes[j].fpath);
+            else
+                fprintf(fout, "            KEEP(%s (.rodata))\n"
+                            "            KEEP(%s (.rodata.str*))\n"
+                            "            KEEP(%s (.rodata.cst*))\n"
+                            "        . = ALIGN(0x10);\n",
+                        seg->includes[j].fpath, seg->includes[j].fpath, seg->includes[j].fpath);
         }
 
         fprintf(fout, "        _%sSegmentRoDataEnd = .;\n", seg->name);
@@ -114,15 +137,26 @@ static void write_ld_script(FILE *fout)
         fprintf(fout, "        _%sSegmentSDataStart = .;\n", seg->name);
 
         for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (.sdata)\n"
-                        "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+        {
+            if (gcSeg)
+                fprintf(fout, "            %s (.sdata .sdata.*)\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            else
+                fprintf(fout, "            KEEP(%s (.sdata))\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+        }
 
         fprintf(fout, "        _%sSegmentSDataEnd = .;\n", seg->name);
 
         fprintf(fout, "        _%sSegmentOvlStart = .;\n", seg->name);
 
         for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (.ovl)\n", seg->includes[j].fpath);
+        {
+            if (gcSeg)
+                fprintf(fout, "            %s (.ovl)\n", seg->includes[j].fpath);
+            else
+                fprintf(fout, "            KEEP(%s (.ovl))\n", seg->includes[j].fpath);
+        }
 
         fprintf(fout, "        _%sSegmentOvlEnd = .;\n", seg->name);
 
@@ -149,21 +183,42 @@ static void write_ld_script(FILE *fout)
                       "        _%sSegmentBssStart = .;\n",
                       seg->name, seg->name, seg->name, seg->name);
 
-        for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (.sbss)\n"
-                        "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+        if (gcSeg)
+        {
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            %s (.sbss .sbss.*)\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
 
-        for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (.scommon)\n"
-                        "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            %s (.scommon .scommon.*)\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
 
-        for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (.bss)\n"
-                        "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            %s (.bss .bss.*)\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
 
-        for (j = 0; j < seg->includesCount; j++)
-            fprintf(fout, "            %s (COMMON)\n"
-                        "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            %s (COMMON)\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+        }
+        else
+        {
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            KEEP(%s (.sbss))\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            KEEP(%s (.scommon))\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            KEEP(%s (.bss))\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+
+            for (j = 0; j < seg->includesCount; j++)
+                fprintf(fout, "            KEEP(%s (COMMON))\n"
+                            "        . = ALIGN(0x10);\n", seg->includes[j].fpath);
+        }
 
         fprintf(fout, "        . = ALIGN(0x10);\n"
                       "        _%sSegmentBssEnd = .;\n"

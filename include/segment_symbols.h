@@ -23,18 +23,18 @@
     DECLARE_SEGMENT(ovl_##name)       \
     DECLARE_ROM_SEGMENT(ovl_##name)
 
-#define SEGMENT_START(segment) (_ ## segment ## SegmentStart)
-#define SEGMENT_END(segment) (_ ## segment ## SegmentEnd)
+#define SEGMENT_START(segment) (_##segment##SegmentStart)
+#define SEGMENT_END(segment) (_##segment##SegmentEnd)
 #define SEGMENT_SIZE(segment) ((uintptr_t)SEGMENT_END(segment) - (uintptr_t)SEGMENT_START(segment))
 
-#define SEGMENT_ROM_START(segment) ((uintptr_t) _ ## segment ## SegmentRomStart)
-#define SEGMENT_ROM_START_OFFSET(segment, offset) ((uintptr_t) (( _ ## segment ## SegmentRomStart ) + (offset)))
-#define SEGMENT_ROM_END(segment) ((uintptr_t) _ ## segment ## SegmentRomEnd)
+#define SEGMENT_ROM_START(segment) ((uintptr_t)_##segment##SegmentRomStart)
+#define SEGMENT_ROM_START_OFFSET(segment, offset) ((uintptr_t)((_##segment##SegmentRomStart) + (offset)))
+#define SEGMENT_ROM_END(segment) ((uintptr_t)_##segment##SegmentRomEnd)
 #define SEGMENT_ROM_SIZE(segment) (SEGMENT_ROM_END(segment) - SEGMENT_ROM_START(segment))
-#define SEGMENT_ROM_SIZE_ALT(segment) ((size_t)( _ ## segment ## SegmentRomEnd - _ ## segment ## SegmentRomStart ))
+#define SEGMENT_ROM_SIZE_ALT(segment) ((size_t)(_##segment##SegmentRomEnd - _##segment##SegmentRomStart))
 
-#define SEGMENT_BSS_START(segment) (_ ## segment ## SegmentBssStart)
-#define SEGMENT_BSS_END(segment) (_ ## segment ## SegmentBssEnd)
+#define SEGMENT_BSS_START(segment) (_##segment##SegmentBssStart)
+#define SEGMENT_BSS_END(segment) (_##segment##SegmentBssEnd)
 #define SEGMENT_BSS_SIZE(segment) ((uintptr_t)SEGMENT_BSS_END(segment) - (uintptr_t)SEGMENT_BSS_START(segment))
 
 DECLARE_SEGMENT(framebuffer_lo)
@@ -72,6 +72,7 @@ DECLARE_ROM_SEGMENT(message_static)
 DECLARE_ROM_SEGMENT(message_texture_static)
 DECLARE_ROM_SEGMENT(nes_font_static)
 DECLARE_ROM_SEGMENT(message_data_static)
+DECLARE_ROM_SEGMENT(message_table_nes)
 DECLARE_ROM_SEGMENT(staff_message_data_static)
 
 DECLARE_SEGMENT(code)

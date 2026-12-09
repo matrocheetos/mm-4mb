@@ -1,6 +1,18 @@
 #include "global.h"
 #include "mm4mb_config.h"
 
+static RomFile sSceneTextureFiles[9] = {
+    ROM_FILE_UNSET, // Default
+    ROM_FILE(scene_texture_01),
+    ROM_FILE(scene_texture_02),
+    ROM_FILE(scene_texture_03),
+    ROM_FILE(scene_texture_04),
+    ROM_FILE(scene_texture_05),
+    ROM_FILE(scene_texture_06),
+    ROM_FILE(scene_texture_07),
+    ROM_FILE(scene_texture_08),
+};
+
 /**
  * Spawn an object file of a specified ID that will persist through room changes.
  *
@@ -37,6 +49,104 @@ s32 Object_SpawnPersistent(ObjectContext* objectCtx, s16 id) {
     return objectCtx->numEntries - 1;
 }
 
+#if MM_4MB_MODE
+static size_t Object_EstimatePostInitReserve(PlayState* play) {
+    SceneCmd* cmd = play->sceneSegment;
+    bool followedAlt = false;
+    u8 roomListCount = 0;
+    RomFile* roomListFiles = NULL;
+    u8 transCount = 0;
+    TransitionActorEntry* transList = NULL;
+    s16 skyboxId = SKYBOX_NONE;
+    s32 areaTexIdx = 0;
+    size_t roomReserve = 0;
+    size_t skyboxReserve = 0;
+    size_t areaTexReserve = 0;
+    u32 i;
+
+    if (cmd == NULL) {
+        return 220 * 1024;
+    }
+
+    while (true) {
+        u32 cmdId = cmd->base.code;
+
+        if ((cmdId == SCENE_CMD_ID_END) || (cmdId >= SCENE_CMD_MAX)) {
+            break;
+        }
+
+        switch (cmdId) {
+            case SCENE_CMD_ID_ALTERNATE_HEADER_LIST:
+                if (!followedAlt && (gSaveContext.sceneLayer != 0)) {
+                    SceneCmd* altHeader =
+                        ((SceneCmd**)Lib_SegmentedToVirtual(cmd->altHeaders.segment))[gSaveContext.sceneLayer - 1];
+
+                    if (altHeader != NULL) {
+                        cmd = Lib_SegmentedToVirtual(altHeader);
+                        followedAlt = true;
+                        continue;
+                    }
+                }
+                break;
+
+            case SCENE_CMD_ID_ROOM_LIST:
+                roomListCount = cmd->roomList.num;
+                roomListFiles = Lib_SegmentedToVirtual(cmd->roomList.segment);
+                break;
+
+            case SCENE_CMD_ID_TRANSI_ACTOR_LIST:
+                transCount = cmd->transitionActorList.num;
+                transList = Lib_SegmentedToVirtual(cmd->transitionActorList.segment);
+                break;
+
+            case SCENE_CMD_ID_SKYBOX_SETTINGS:
+                skyboxId = cmd->skyboxSettings.skyboxId & 3;
+                areaTexIdx = cmd->skyboxSettings.data1;
+                break;
+
+            default:
+                break;
+        }
+
+        cmd++;
+    }
+
+    if ((roomListFiles != NULL) && (roomListCount > 0)) {
+        for (i = 0; i < roomListCount; i++) {
+            size_t sz = roomListFiles[i].vromEnd - roomListFiles[i].vromStart;
+
+            roomReserve = MAX(sz, roomReserve);
+        }
+
+        if ((transList != NULL) && (transCount > 0)) {
+            for (i = 0; i < transCount; i++) {
+                s32 frontRoom = transList[i].sides[0].room;
+                s32 backRoom = transList[i].sides[1].room;
+                size_t frontSize =
+                    (frontRoom < 0) ? 0 : roomListFiles[frontRoom].vromEnd - roomListFiles[frontRoom].vromStart;
+                size_t backSize =
+                    (backRoom < 0) ? 0 : roomListFiles[backRoom].vromEnd - roomListFiles[backRoom].vromStart;
+                size_t cumul = (frontRoom != backRoom) ? (frontSize + backSize) : frontSize;
+
+                roomReserve = MAX(cumul, roomReserve);
+            }
+        }
+    }
+
+    if (skyboxId == SKYBOX_NORMAL_SKY) {
+        skyboxReserve = (49 * 1024) + (17 * 1024);
+    } else if (skyboxId != SKYBOX_NONE) {
+        skyboxReserve = 17 * 1024;
+    }
+
+    if ((areaTexIdx > 0) && (areaTexIdx < (s32)ARRAY_COUNT(sSceneTextureFiles))) {
+        areaTexReserve = sSceneTextureFiles[areaTexIdx].vromEnd - sSceneTextureFiles[areaTexIdx].vromStart;
+    }
+
+    return ALIGN16((164 * 1024) + roomReserve + skyboxReserve + areaTexReserve);
+}
+#endif
+
 void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
     PlayState* play = (PlayState*)gameState;
     s32 pad;
@@ -57,7 +167,7 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
 #if MM_4MB_MODE
     {
         size_t thaRem = THA_GetRemaining(&gameState->tha);
-        const size_t minReserve = 180 * 1024;
+        const size_t minReserve = Object_EstimatePostInitReserve(play);
 
         if ((thaRem > minReserve) && (spaceSize > (thaRem - minReserve))) {
             spaceSize = ALIGN16(thaRem - minReserve);
@@ -361,17 +471,6 @@ void Scene_CommandEnvLightSettings(PlayState* play, SceneCmd* cmd) {
  * These later are stored in segment 0x06, and used in maps.
  */
 void Scene_LoadAreaTextures(PlayState* play, s32 fileIndex) {
-    static RomFile sSceneTextureFiles[9] = {
-        ROM_FILE_UNSET, // Default
-        ROM_FILE(scene_texture_01),
-        ROM_FILE(scene_texture_02),
-        ROM_FILE(scene_texture_03),
-        ROM_FILE(scene_texture_04),
-        ROM_FILE(scene_texture_05),
-        ROM_FILE(scene_texture_06),
-        ROM_FILE(scene_texture_07),
-        ROM_FILE(scene_texture_08),
-    };
     uintptr_t vromStart = sSceneTextureFiles[fileIndex].vromStart;
     size_t size = sSceneTextureFiles[fileIndex].vromEnd - vromStart;
 

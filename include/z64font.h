@@ -2,6 +2,7 @@
 #define Z64FONT_H
 
 #include "PR/ultratypes.h"
+#include "mm4mb_config.h"
 #include "stdint.h"
 
 struct PlayState;
@@ -14,7 +15,11 @@ struct PlayState;
 // Font textures are loaded into here
 typedef struct Font {
     /* 0x00000 */ union {
+#if MM_4MB_MODE
+        u8 charBuf[1][FONT_CHAR_TEX_SIZE * 120];
+#else
         u8 charBuf[2][FONT_CHAR_TEX_SIZE * 120];
+#endif
         u64 force_structure_alignment_charTex;
     };
     /* 0x07800 */ union {
@@ -22,7 +27,11 @@ typedef struct Font {
         u64 force_structure_alignment_icon;
     };
     /* 0x07880 */ union {
+#if MM_4MB_MODE
+        u8 fontBuf[FONT_CHAR_TEX_SIZE * 96];
+#else
         u8 fontBuf[FONT_CHAR_TEX_SIZE * 320];
+#endif
         u64 force_structure_alignment_font;
     };
     /* 0x11880 */ union {
@@ -33,7 +42,7 @@ typedef struct Font {
     /* 0x11D80 */ uintptr_t messageStart;
     /* 0x11D84 */ uintptr_t messageEnd;
     /* 0x11D88 */ u8 unk_11D88; // current Char Buffer ?
-} Font; // size = 0x11D90
+} Font;                         // size = 0x11D90
 
 void Font_LoadChar(struct PlayState* play, u16 codePointIndex, s32 offset);
 void Font_LoadCharNES(struct PlayState* play, u8 codePointIndex, s32 offset);

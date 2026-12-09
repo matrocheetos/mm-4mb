@@ -232,7 +232,7 @@ ifeq ($(COMPILER),gcc)
   C_DEFINES        := $(COMMON_DEFINES) -D_LANGUAGE_C
   ENDIAN           :=
 
-  OPTFLAGS         := -Os -ffast-math -ftrapping-math -fno-associative-math
+  OPTFLAGS         := -Oz -fipa-icf -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math
   MIPS_VERSION     := -mips3
 else
   CFLAGS           += -G 0 -non_shared -Xcpluscomm -nostdinc -Wab,-r4300_mul
@@ -496,6 +496,11 @@ $(BUILD_DIR)/assets/%.o: CFLAGS += -fno-zero-initialized-in-bss -fno-toplevel-re
 $(BUILD_DIR)/src/%.o: CFLAGS += -fexec-charset=euc-jp
 $(BUILD_DIR)/src/libultra/libc/ll.o: OPTFLAGS := -Ofast
 $(BUILD_DIR)/src/overlays/%.o: CFLAGS += -fno-merge-constants -mno-explicit-relocs -mno-split-addresses
+$(BUILD_DIR)/src/boot/%.o: CFLAGS += -ffunction-sections -fdata-sections
+$(BUILD_DIR)/src/code/%.o: CFLAGS += -ffunction-sections -fdata-sections
+$(BUILD_DIR)/src/audio/%.o: CFLAGS += -ffunction-sections -fdata-sections
+$(BUILD_DIR)/src/libultra/%.o: CFLAGS += -ffunction-sections -fdata-sections
+$(BUILD_DIR)/src/gcc_fix/%.o: CFLAGS += -ffunction-sections -fdata-sections
 
 # Temporary: Hardcoded pointers in assets (specifically object_dmask and object_osn)
 $(BUILD_DIR)/assets/%.o: WARNINGS += -Wno-error=int-conversion
@@ -529,7 +534,7 @@ $(ROMC): $(ROM) $(ELF) $(BUILD_DIR)/dmadata/compress_ranges.txt
 $(ELF): $(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT) $(O_FILES) $(OVL_RELOC_FILES) $(LDSCRIPT) $(LD_FINAL_FILES) \
         $(SAMPLEBANK_O_FILES) $(SOUNDFONT_O_FILES) $(SEQUENCE_O_FILES) \
         $(BUILD_DIR)/assets/audio/sequence_font_table.o
-	$(LD) -T $(LDSCRIPT) -T $(LD_FINAL_FILES) --no-check-sections --accept-unknown-input-arch --emit-relocs -Map $(MAP) -o $@
+	$(LD) -T $(LDSCRIPT) -T $(LD_FINAL_FILES) --no-check-sections --accept-unknown-input-arch --emit-relocs --gc-sections -Map $(MAP) -o $@
 
 ## Order-only prerequisites 
 # These ensure e.g. the O_FILES are built before the OVL_RELOC_FILES.
@@ -696,6 +701,16 @@ $(BUILD_DIR)/assets/%.o: $(EXTRACTED_DIR)/assets/%.c
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
+
+ifeq ($(COMPILER),gcc)
+$(BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c: $(EXTRACTED_DIR)/assets/objects/object_mag/object_mag.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c tools/mm4mb_opt_mag.py
+	$(PYTHON) tools/mm4mb_opt_mag.py --in-c $< --zelda-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c --mask-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c --zelda-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.ci8tlut.inc.c --mask-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.ci8tlut.inc.c --out-c $@
+
+$(BUILD_DIR)/assets/objects/object_mag/object_mag.o: $(BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c $(filter $(BUILD_DIR)/assets/objects/object_mag/%,$(TEXTURE_FILES_OUT))
+	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
+	$(OBJCOPY_BIN)
+	$(RM_MDEBUG)
+endif
 
 $(BUILD_DIR)/%.yar.o: $(BUILD_DIR)/%.o
 	$(MAKEYAR) $< $(@:.yar.o=.yar.bin) $(@:.yar.o=.symbols.o)

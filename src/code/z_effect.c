@@ -1,10 +1,19 @@
 #include "z64effect.h"
 #include "global.h"
+#include "mm4mb_config.h"
 
 #define SPARK_COUNT 3
+#if MM_4MB_MODE
+#define BLURE_COUNT 12
+#else
 #define BLURE_COUNT 25
+#endif
 #define SHIELD_PARTICLE_COUNT 3
+#if MM_4MB_MODE
+#define TIRE_MARK_COUNT 6
+#else
 #define TIRE_MARK_COUNT 15
+#endif
 
 #define TOTAL_EFFECT_COUNT SPARK_COUNT + BLURE_COUNT + SHIELD_PARTICLE_COUNT + TIRE_MARK_COUNT
 

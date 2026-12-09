@@ -57,7 +57,7 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
 #if MM_4MB_MODE
     {
         size_t thaRem = THA_GetRemaining(&gameState->tha);
-        const size_t minReserve = 520 * 1024;
+        const size_t minReserve = 180 * 1024;
 
         if ((thaRem > minReserve) && (spaceSize > (thaRem - minReserve))) {
             spaceSize = ALIGN16(thaRem - minReserve);

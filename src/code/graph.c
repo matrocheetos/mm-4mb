@@ -375,10 +375,16 @@ void Graph_ThreadEntry(void* arg) {
     gWorkBufferLoRes = (void*)((u8*)gZBufferLoRes + sizeof(*gZBufferLoRes));
 #endif
 
+#if MM_4MB_DISABLE_HIRES
+    gGfxSPTaskOutputBufferHiRes = gGfxSPTaskOutputBufferLoRes = (u64(*)[0x3000])gLoBuffer.gfxSPTaskOutputBuffer;
+    gGfxSPTaskOutputBufferEndLoRes = (u8*)gLoBuffer.gfxSPTaskOutputBuffer + sizeof(gLoBuffer.gfxSPTaskOutputBuffer);
+    gGfxSPTaskOutputBufferEndHiRes = gGfxSPTaskOutputBufferEndLoRes;
+#else
     gGfxSPTaskOutputBufferHiRes = gGfxSPTaskOutputBufferLoRes = malloc(sizeof(*gGfxSPTaskOutputBufferLoRes));
 
     gGfxSPTaskOutputBufferEndLoRes = (u8*)gGfxSPTaskOutputBufferLoRes + sizeof(*gGfxSPTaskOutputBufferLoRes);
     gGfxSPTaskOutputBufferEndHiRes = (u8*)gGfxSPTaskOutputBufferHiRes + sizeof(*gGfxSPTaskOutputBufferHiRes);
+#endif
 
     SysCfb_Init();
 #if MM_4MB_DISABLE_HIRES

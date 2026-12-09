@@ -5,6 +5,7 @@
 #include "line_numbers.h"
 
 #include "global.h"
+#include "mm4mb_config.h"
 #include "fault.h"
 #include "vt.h"
 #include "z64actor.h"
@@ -1391,6 +1392,62 @@ s32 BgCheck_PolyIntersectsSubdivision(Vec3f* min, Vec3f* max, CollisionPoly* pol
     return false;
 }
 
+#if MM_4MB_MODE
+static s32 BgCheck_CountStaticLookupNodes(CollisionContext* colCtx) {
+    CollisionHeader* colHeader = colCtx->colHeader;
+    Vec3s* vtxList = colHeader->vtxList;
+    CollisionPoly* polyList = colHeader->polyList;
+    s32 polyMax = colHeader->numPolygons;
+    s32 polyIdx;
+    s32 sx;
+    s32 sy;
+    s32 sz;
+    s32 sxMin;
+    s32 syMin;
+    s32 szMin;
+    s32 sxMax;
+    s32 syMax;
+    s32 szMax;
+    Vec3f curSubdivMin;
+    Vec3f curSubdivMax;
+    f32 subdivLengthX = colCtx->subdivLength.x + (2 * BGCHECK_SUBDIV_OVERLAP);
+    f32 subdivLengthY = colCtx->subdivLength.y + (2 * BGCHECK_SUBDIV_OVERLAP);
+    f32 subdivLengthZ = colCtx->subdivLength.z + (2 * BGCHECK_SUBDIV_OVERLAP);
+    s32 count = 0;
+
+    for (polyIdx = 0; polyIdx < polyMax; polyIdx++) {
+        BgCheck_GetPolySubdivisionBounds(colCtx, vtxList, polyList, &sxMin, &syMin, &szMin, &sxMax, &syMax, &szMax,
+                                         polyIdx);
+        curSubdivMin.z = (colCtx->subdivLength.z * szMin + colCtx->minBounds.z) - BGCHECK_SUBDIV_OVERLAP;
+        curSubdivMax.z = curSubdivMin.z + subdivLengthZ;
+
+        for (sz = szMin; sz < szMax + 1; sz++) {
+            curSubdivMin.y = (colCtx->subdivLength.y * syMin + colCtx->minBounds.y) - BGCHECK_SUBDIV_OVERLAP;
+            curSubdivMax.y = curSubdivMin.y + subdivLengthY;
+
+            for (sy = syMin; sy < syMax + 1; sy++) {
+                curSubdivMin.x = (colCtx->subdivLength.x * sxMin + colCtx->minBounds.x) - BGCHECK_SUBDIV_OVERLAP;
+                curSubdivMax.x = curSubdivMin.x + subdivLengthX;
+
+                for (sx = sxMin; sx < sxMax + 1; sx++) {
+                    if (BgCheck_PolyIntersectsSubdivision(&curSubdivMin, &curSubdivMax, polyList, vtxList, polyIdx)) {
+                        count++;
+                    }
+                    curSubdivMin.x += colCtx->subdivLength.x;
+                    curSubdivMax.x += colCtx->subdivLength.x;
+                }
+                curSubdivMin.y += colCtx->subdivLength.y;
+                curSubdivMax.y += colCtx->subdivLength.y;
+            }
+            curSubdivMin.z += colCtx->subdivLength.z;
+            curSubdivMax.z += colCtx->subdivLength.z;
+        }
+    }
+
+    return (count > 0) ? count : 1;
+}
+#endif
+
 /**
  * Initialize StaticLookup Table
  * returns size of table, in bytes
@@ -1618,6 +1675,16 @@ void BgCheck_Allocate(CollisionContext* colCtx, PlayState* play, CollisionHeader
         }
         tblMax = (colCtx->memSize - memSize) / sizeof(SSNode);
     }
+
+#if MM_4MB_MODE
+    {
+        s32 exactNodes = BgCheck_CountStaticLookupNodes(colCtx);
+
+        if (exactNodes < tblMax) {
+            tblMax = exactNodes;
+        }
+    }
+#endif
 
     SSNodeList_Init(&colCtx->polyNodes);
     SSNodeList_Alloc(play, &colCtx->polyNodes, tblMax, colCtx->colHeader->numPolygons);

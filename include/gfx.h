@@ -5,6 +5,7 @@
 #include "PR/sched.h"
 #include "thga.h"
 #include "alignment.h"
+#include "mm4mb_config.h"
 #include "unk.h"
 
 struct GameState;
@@ -37,9 +38,13 @@ typedef struct GfxPool {
     /* 0x04308 */ Gfx overlayBuffer[0x400];
     /* 0x06308 */ Gfx workBuffer[0x40];
     /* 0x06508 */ Gfx debugBuffer[0x40];
+#if MM_4MB_MODE
+    /* 0x06708 */ Gfx polyOpaBuffer[0x1800];
+#else
     /* 0x06708 */ Gfx polyOpaBuffer[0x3380];
+#endif
     /* 0x20308 */ u16 tailMagic; // GFXPOOL_TAIL_MAGIC
-} GfxPool; // size = 0x20310
+} GfxPool;                       // size = 0x20310
 
 typedef struct GraphicsContext {
     /* 0x000 */ Gfx* polyOpaBuffer; // Pointer to "Zelda 0"
@@ -90,8 +95,10 @@ Gfx* Gfx_BranchTexScroll(Gfx** gfxP, u32 x, u32 y, s32 width, s32 height);
 void func_8012CB04(Gfx** gfxP, u32 x, u32 y);
 Gfx* func_8012CB28(GraphicsContext* gfxCtx, u32 x, u32 y);
 Gfx* Gfx_TexScroll(GraphicsContext* gfxCtx, u32 x, u32 y, s32 width, s32 height);
-Gfx* Gfx_TwoTexScroll(GraphicsContext* gfxCtx, s32 tile1, u32 x1, u32 y1, s32 width1, s32 height1, s32 tile2, u32 x2, u32 y2, s32 width2, s32 height2);
-Gfx* Gfx_TwoTexScrollEnvColor(GraphicsContext* gfxCtx, s32 tile1, u32 x1, u32 y1, s32 width1, s32 height1, s32 tile2, u32 x2, u32 y2, s32 width2, s32 height2, s32 r, s32 g, s32 b, s32 a);
+Gfx* Gfx_TwoTexScroll(GraphicsContext* gfxCtx, s32 tile1, u32 x1, u32 y1, s32 width1, s32 height1, s32 tile2, u32 x2,
+                      u32 y2, s32 width2, s32 height2);
+Gfx* Gfx_TwoTexScrollEnvColor(GraphicsContext* gfxCtx, s32 tile1, u32 x1, u32 y1, s32 width1, s32 height1, s32 tile2,
+                              u32 x2, u32 y2, s32 width2, s32 height2, s32 r, s32 g, s32 b, s32 a);
 Gfx* Gfx_EnvColor(GraphicsContext* gfxCtx, s32 r, s32 g, s32 b, s32 a);
 Gfx* Gfx_PrimColor(GraphicsContext* gfxCtx, s32 lodfrac, s32 r, s32 g, s32 b, s32 a);
 void func_8012CF0C(GraphicsContext* gfxCtx, s32 clearFb, s32 clearZb, u8 r, u8 g, u8 b);
@@ -106,9 +113,7 @@ extern struct GfxMasterList* gGfxMasterDL;
 
 extern Gfx gEmptyDL[];
 
-
 extern GfxMasterList D_0E000000;
-
 
 #define WORK_DISP __gfxCtx->work.p
 #define POLY_OPA_DISP __gfxCtx->polyOpa.p
@@ -131,18 +136,18 @@ extern GfxMasterList D_0E000000;
 #define GRAPH_ALLOC(gfxCtx, size) ((void*)((gfxCtx)->polyOpa.d = (Gfx*)((u8*)(gfxCtx)->polyOpa.d - ALIGN16(size))))
 
 // Custom gbi macro
-#define gDPSetTileCustom(pkt, fmt, siz, width, height, pal, cms, cmt, masks, maskt, shifts, shiftt)                    \
-    {                                                                                                                  \
-        gDPPipeSync(pkt);                                                                                              \
-        gDPTileSync(pkt);                                                                                              \
-        gDPSetTile(pkt, fmt, siz, (((width)*siz##_TILE_BYTES) + 7) >> 3, 0, G_TX_LOADTILE, 0, cmt, maskt, shiftt, cms, \
-                   masks, shifts);                                                                                     \
-        gDPTileSync(pkt);                                                                                              \
-        gDPSetTile(pkt, fmt, siz, (((width)*siz##_TILE_BYTES) + 7) >> 3, 0, G_TX_RENDERTILE, pal, cmt, maskt, shiftt,  \
-                   cms, masks, shifts);                                                                                \
-        gDPSetTileSize(pkt, G_TX_RENDERTILE, 0, 0, ((width)-1) << G_TEXTURE_IMAGE_FRAC,                                \
-                       ((height)-1) << G_TEXTURE_IMAGE_FRAC);                                                          \
-    }                                                                                                                  \
+#define gDPSetTileCustom(pkt, fmt, siz, width, height, pal, cms, cmt, masks, maskt, shifts, shiftt)                 \
+    {                                                                                                               \
+        gDPPipeSync(pkt);                                                                                           \
+        gDPTileSync(pkt);                                                                                           \
+        gDPSetTile(pkt, fmt, siz, (((width) * siz##_TILE_BYTES) + 7) >> 3, 0, G_TX_LOADTILE, 0, cmt, maskt, shiftt, \
+                   cms, masks, shifts);                                                                             \
+        gDPTileSync(pkt);                                                                                           \
+        gDPSetTile(pkt, fmt, siz, (((width) * siz##_TILE_BYTES) + 7) >> 3, 0, G_TX_RENDERTILE, pal, cmt, maskt,     \
+                   shiftt, cms, masks, shifts);                                                                     \
+        gDPSetTileSize(pkt, G_TX_RENDERTILE, 0, 0, ((width) - 1) << G_TEXTURE_IMAGE_FRAC,                           \
+                       ((height) - 1) << G_TEXTURE_IMAGE_FRAC);                                                     \
+    }                                                                                                               \
     (void)0
 
 // used only by code_80140E80
@@ -165,10 +170,17 @@ extern GfxMasterList D_0E000000;
  * `cbnz` blue component of color vertex, or z component of normal vertex
  * `a` alpha
  */
-#define VTX(x, y, z, s, t, crnx, cgny, cbnz, a) \
-    { { { x, y, z }, 0, { s, t }, { crnx, cgny, cbnz, a } }, }
+#define VTX(x, y, z, s, t, crnx, cgny, cbnz, a)                \
+    {                                                          \
+        { { x, y, z }, 0, { s, t }, { crnx, cgny, cbnz, a } }, \
+    }
 
 #define VTX_T(x, y, z, s, t, cr, cg, cb, a) \
-    { { x, y, z }, 0, { s, t }, { cr, cg, cb, a }, }
+    {                                       \
+        { x, y, z },                        \
+        0,                                  \
+        { s, t },                           \
+        { cr, cg, cb, a },                  \
+    }
 
 #endif

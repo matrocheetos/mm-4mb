@@ -18,6 +18,8 @@ u8 sMotionBlurStatus;
 #include "buffers.h"
 #include "gfxalloc.h"
 #include "idle.h"
+#include "mm4mb_config.h"
+#include "mm4mb_hud.h"
 #include "regs.h"
 #include "sys_cfb.h"
 #include "attributes.h"
@@ -47,6 +49,10 @@ typedef enum {
 } MotionBlurStatus;
 
 void Play_DrawMotionBlur(PlayState* this) {
+#if MM_4MB_DISABLE_MOTION_BLUR
+    (void)this;
+    return;
+#else
     GraphicsContext* gfxCtx = this->state.gfxCtx;
     s32 alpha;
     Gfx* gfx;
@@ -96,6 +102,7 @@ void Play_DrawMotionBlur(PlayState* this) {
 
         CLOSE_DISPS(gfxCtx);
     }
+#endif
 }
 
 void Play_InitMotionBlur(void) {
@@ -248,9 +255,15 @@ void Play_TriggerPictoPhoto(void) {
 
 void Play_TakePictoPhoto(PreRender* prerender) {
     PreRender_ApplyFilters(prerender);
+#if MM_4MB_DISABLE_HIRES
+    Play_ConvertRgba16ToIntensityImage(gLoBuffer.pictoPhotoI8, prerender->fbufSave, SCREEN_WIDTH, PICTO_PHOTO_TOPLEFT_X,
+                                       PICTO_PHOTO_TOPLEFT_Y, (PICTO_PHOTO_TOPLEFT_X + PICTO_PHOTO_WIDTH) - 1,
+                                       (PICTO_PHOTO_TOPLEFT_Y + PICTO_PHOTO_HEIGHT) - 1, 8);
+#else
     Play_ConvertRgba16ToIntensityImage(gHiBuffer.pictoPhotoI8, prerender->fbufSave, SCREEN_WIDTH, PICTO_PHOTO_TOPLEFT_X,
                                        PICTO_PHOTO_TOPLEFT_Y, (PICTO_PHOTO_TOPLEFT_X + PICTO_PHOTO_WIDTH) - 1,
                                        (PICTO_PHOTO_TOPLEFT_Y + PICTO_PHOTO_HEIGHT) - 1, 8);
+#endif
 }
 
 s32 Play_ChooseDynamicTransition(PlayState* this, s32 transitionType) {
@@ -1118,7 +1131,9 @@ void Play_PostWorldDraw(PlayState* this) {
         gfx = Gfx_Open(gfxHead);
         gSPDisplayList(OVERLAY_DISP++, gfx);
 
-        VisFbuf_Draw(sPlayVisFbufInstance, &gfx, this->unk_18E60);
+        if (this->unk_18E60 != NULL) {
+            VisFbuf_Draw(sPlayVisFbufInstance, &gfx, this->unk_18E60);
+        }
 
         gSPEndDisplayList(gfx++);
         Gfx_Close(gfxHead, gfx);
@@ -1392,11 +1407,19 @@ void Play_DrawMain(PlayState* this) {
                 if (R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_SETUP) {
                     R_PAUSE_BG_PRERENDER_STATE = PAUSE_BG_PRERENDER_PROCESS;
                     this->pauseBgPreRender.fbufSave = gfxCtx->zbuffer;
+#if MM_4MB_OOT_PAUSE_BG
+                    this->pauseBgPreRender.cvgSave = (u8*)gfxCtx->curFrameBuffer;
+#else
                     this->pauseBgPreRender.cvgSave = this->unk_18E58;
+#endif
                 } else if (R_PICTO_PHOTO_STATE == PICTO_PHOTO_STATE_SETUP) {
                     R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_PROCESS;
                     this->pauseBgPreRender.fbufSave = gfxCtx->zbuffer;
+#if MM_4MB_OOT_PAUSE_BG
+                    this->pauseBgPreRender.cvgSave = (u8*)gfxCtx->curFrameBuffer;
+#else
                     this->pauseBgPreRender.cvgSave = this->unk_18E58;
+#endif
                 } else {
                     gTransitionTileState = TRANS_TILE_PROCESS;
                     this->pauseBgPreRender.fbufSave = gfxCtx->zbuffer;
@@ -1445,6 +1468,7 @@ SkipPostWorldDraw:
 void Play_Draw(PlayState* this) {
     GraphicsContext* gfxCtx = this->state.gfxCtx;
 
+#if !MM_4MB_DISABLE_HIRES
     {
         GraphicsContext* gfxCtx2 = this->state.gfxCtx;
 
@@ -1474,6 +1498,7 @@ void Play_Draw(PlayState* this) {
             }
         }
     }
+#endif
 
     if (sBombersNotebookOpen && ((SREG(2) != 2) || (gZBufferPtr == NULL))) {
         BombersNotebook_Draw(&sBombersNotebook, gfxCtx);
@@ -1481,6 +1506,10 @@ void Play_Draw(PlayState* this) {
     } else {
         Play_DrawMain(this);
     }
+
+#if MM_4MB_MEM_HUD
+    MM4MB_DrawMemHud(this);
+#endif
 }
 
 void Play_Main(GameState* thisx) {
@@ -2247,11 +2276,19 @@ void Play_Init(GameState* thisx) {
     PreRender_SetValuesSave(&this->pauseBgPreRender, gCfbWidth, gCfbHeight, NULL, NULL, NULL);
     PreRender_SetValues(&this->pauseBgPreRender, gCfbWidth, gCfbHeight, NULL, NULL);
 
+#if MM_4MB_DISABLE_HIRES
+    this->unk_18E64 = NULL;
+    this->pictoPhotoI8 = gLoBuffer.pictoPhotoI8;
+    this->unk_18E68 = NULL;
+    this->unk_18E58 = NULL;
+    this->unk_18E60 = NULL;
+#else
     this->unk_18E64 = gWorkBuffer;
     this->pictoPhotoI8 = gHiBuffer.pictoPhotoI8;
     this->unk_18E68 = gHiBuffer.D_80784600;
     this->unk_18E58 = gHiBuffer.D_80784600;
     this->unk_18E60 = gHiBuffer.D_80784600;
+#endif
     gTransitionTileState = TRANS_TILE_OFF;
     this->transitionMode = TRANS_MODE_OFF;
     D_801D0D54 = false;

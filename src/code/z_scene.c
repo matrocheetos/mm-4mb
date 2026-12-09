@@ -1,4 +1,5 @@
 #include "global.h"
+#include "mm4mb_config.h"
 
 /**
  * Spawn an object file of a specified ID that will persist through room changes.
@@ -52,6 +53,17 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
     } else {
         spaceSize = 1380 * 1024;
     }
+
+#if MM_4MB_MODE
+    {
+        size_t thaRem = THA_GetRemaining(&gameState->tha);
+        const size_t minReserve = 520 * 1024;
+
+        if ((thaRem > minReserve) && (spaceSize > (thaRem - minReserve))) {
+            spaceSize = ALIGN16(thaRem - minReserve);
+        }
+    }
+#endif
 
     objectCtx->numEntries = 0;
     objectCtx->numPersistentEntries = 0;

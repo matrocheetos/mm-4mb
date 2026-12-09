@@ -2946,7 +2946,7 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
         zbuffer = gfxCtx->zbuffer;
         spA4 = play->unk_18E68;
 
-        if (dbgVar2) {
+        if (dbgVar2 && (spA4 != NULL)) {
             PreRender_SetValues(&play->pauseBgPreRender, gCfbWidth, gCfbHeight, gfxCtx->curFrameBuffer, zbuffer);
 
             gfxTemp = gfx;
@@ -2983,7 +2983,7 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
             gfx = POLY_XLU_DISP;
         }
 
-        if (dbgVar2) {
+        if (dbgVar2 && (spA4 != NULL)) {
             gDPPipeSync(gfx++);
 
             gDPSetOtherMode(gfx++,

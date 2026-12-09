@@ -2,6 +2,7 @@
  * ROM spec file
  */
 
+#include "include/mm4mb_config.h"
 #include "include/versions.h"
 
 beginseg
@@ -771,6 +772,9 @@ beginseg
     include "$(BUILD_DIR)/src/code/jpegdecoder.o"
     include "$(BUILD_DIR)/src/code/z_game_over.o"
     include "$(BUILD_DIR)/src/code/z_construct.o"
+#if MM_4MB_MEM_HUD
+    include "$(BUILD_DIR)/src/code/mm4mb_hud.o"
+#endif
     include "$(BUILD_DIR)/src/audio/tables/soundfont_table.o"
     include "$(BUILD_DIR)/assets/audio/sequence_font_table.o"
     include "$(BUILD_DIR)/src/audio/tables/sequence_table.o"
@@ -797,7 +801,11 @@ beginseg
     name "framebuffer_hi"
     flags NOLOAD
     // This has to be fixed location in VRAM. See the FRAMEBUFFERS_START_ADDR define on `buffers.h` for a more in-depth explanation
+#if MM_4MB_DISABLE_HIRES
+    address 0x803FFFC0
+#else
     address 0x80780000
+#endif
     include "$(BUILD_DIR)/src/buffers/framebuffer_hi.o"
 endseg
 

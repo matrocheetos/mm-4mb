@@ -1,6 +1,7 @@
 #include "z64skybox.h"
 #include "global.h"
 #include "buffers.h"
+#include "mm4mb_config.h"
 
 typedef struct SkyboxFaceParams {
     /* 0x00 */ s32 xStart;
@@ -239,13 +240,36 @@ void Skybox_Calculate128(SkyboxContext* skyboxCtx, s32 nFaces) {
 
 void Skybox_Setup(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) {
     PlayState* play = (PlayState*)gameState;
+#if !MM_4MB_DYNAMIC_SKYBOX
     size_t size;
     void* segment;
+#endif
 
     skyboxCtx->rot.z = 0.0f;
 
     switch (skyboxId) {
         case SKYBOX_NORMAL_SKY:
+#if MM_4MB_DYNAMIC_SKYBOX
+        {
+            size_t cloudSize = SEGMENT_ROM_SIZE(d2_cloud_static);
+            size_t fineSize = SEGMENT_ROM_SIZE(d2_fine_static);
+            size_t palSize = SEGMENT_ROM_SIZE(d2_fine_pal_static);
+            size_t totalSize = ALIGN16(cloudSize) + ALIGN16(fineSize) + ALIGN16(palSize);
+            u8* skyboxBuf = THA_AllocTailAlign16(&gameState->tha, totalSize);
+
+            // Send a DMA request for the cloudy sky texture
+            skyboxCtx->staticSegments[0] = skyboxBuf;
+            DmaMgr_RequestSync(skyboxCtx->staticSegments[0], SEGMENT_ROM_START(d2_cloud_static), cloudSize);
+
+            // Send a DMA request for the clear sky texture
+            skyboxCtx->staticSegments[1] = skyboxBuf + ALIGN16(cloudSize);
+            DmaMgr_RequestSync(skyboxCtx->staticSegments[1], SEGMENT_ROM_START(d2_fine_static), fineSize);
+
+            // Send a DMA request for the skybox palette
+            skyboxCtx->palette = (u8*)skyboxCtx->staticSegments[1] + ALIGN16(fineSize);
+            DmaMgr_RequestSync(skyboxCtx->palette, SEGMENT_ROM_START(d2_fine_pal_static), palSize);
+        }
+#else
             // Send a DMA request for the cloudy sky texture
             skyboxCtx->staticSegments[0] = gLoBuffer.skyboxBuffer;
             size = SEGMENT_ROM_SIZE(d2_cloud_static);
@@ -263,6 +287,7 @@ void Skybox_Setup(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) 
             size = SEGMENT_ROM_SIZE(d2_fine_pal_static);
             segment = (void*)ALIGN8((uintptr_t)segment + size);
             DmaMgr_RequestSync(skyboxCtx->palette, SEGMENT_ROM_START(d2_fine_pal_static), size);
+#endif
 
             skyboxCtx->prim.r = 145;
             skyboxCtx->prim.g = 120;

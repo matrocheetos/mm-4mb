@@ -4,6 +4,7 @@
 #include "z64bombers_notebook.h"
 #include "zelda_arena.h"
 #include "attributes.h"
+#include "mm4mb_config.h"
 
 #include "assets/interface/schedule_static/schedule_static.h"
 #include "assets/archives/schedule_dma_static/schedule_dma_static_yar.h"
@@ -288,6 +289,15 @@ u16 sBombersNotebookEventColorWeekEventFlags[] = {
 
 void BombersNotebook_DrawScisTexRect(Gfx** gfxP, s32 rxl, s32 ryl, s32 rxh, s32 ryh, s32 tile, s32 s, s32 t, s32 dsdx,
                                      s32 dtdy) {
+#if MM_4MB_DISABLE_HIRES
+    s32 xl = rxl >> 1;
+    s32 yl = ryl >> 1;
+    s32 xh = rxh >> 1;
+    s32 yh = ryh >> 1;
+    Gfx* gfx = *gfxP;
+
+    gSPScisTextureRectangle(gfx++, xl, yl, xh, yh, tile, s, t, dsdx << 1, dtdy << 1);
+#else
     s32 xl = rxl - (gCfbLeftAdjust * 4);
     s32 yl = ryl - (gCfbUpperAdjust * 4);
     s32 xh = rxh - (gCfbLeftAdjust * 4);
@@ -295,6 +305,7 @@ void BombersNotebook_DrawScisTexRect(Gfx** gfxP, s32 rxl, s32 ryl, s32 rxh, s32 
     Gfx* gfx = *gfxP;
 
     gSPScisTextureRectangle(gfx++, xl, yl, xh, yh, tile, s, t, dsdx, dtdy);
+#endif
 
     *gfxP = gfx;
 }
@@ -1089,7 +1100,11 @@ void BombersNotebook_Draw(BombersNotebook* this, GraphicsContext* gfxCtx) {
         BombersNotebook_DrawHeaders(&gfx);
         BombersNotebook_DrawColumns(&gfx);
 
+#if MM_4MB_DISABLE_HIRES
+        gDPSetScissor(gfx++, G_SC_NON_INTERLACE, 0, 43, 300, 225);
+#else
         gDPSetScissor(gfx++, G_SC_NON_INTERLACE, 0, 86, 600, 450);
+#endif
         BombersNotebook_DrawRows(this, &gfx);
 
         gDPPipeSync(gfx++);

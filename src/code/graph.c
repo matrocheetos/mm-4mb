@@ -17,6 +17,7 @@ OSTime sGraphPrevUpdateEndTime;
 #include "macros.h"
 #include "buffers.h"
 #include "idle.h"
+#include "mm4mb_config.h"
 #include "sys_cfb.h"
 #include "sys_ucode.h"
 #include "libc64/malloc.h"
@@ -364,10 +365,15 @@ void Graph_ThreadEntry(void* arg) {
 
     PRINTF(T("グラフィックスレッド実行開始\n", "Start graphic thread execution\n"));
 
+#if MM_4MB_DISABLE_HIRES
+    gZBufferLoRes = (u16(*)[SCREEN_WIDTH * SCREEN_HEIGHT]) gLoBuffer.zbuffer;
+    gWorkBufferLoRes = NULL;
+#else
     gZBufferLoRes = malloc(sizeof(*gZBufferLoRes) + sizeof(*gWorkBufferLoRes) + 64 - 1);
     gZBufferLoRes = (void*)ALIGN64((uintptr_t)gZBufferLoRes);
 
     gWorkBufferLoRes = (void*)((u8*)gZBufferLoRes + sizeof(*gZBufferLoRes));
+#endif
 
     gGfxSPTaskOutputBufferHiRes = gGfxSPTaskOutputBufferLoRes = malloc(sizeof(*gGfxSPTaskOutputBufferLoRes));
 
@@ -375,7 +381,11 @@ void Graph_ThreadEntry(void* arg) {
     gGfxSPTaskOutputBufferEndHiRes = (u8*)gGfxSPTaskOutputBufferHiRes + sizeof(*gGfxSPTaskOutputBufferHiRes);
 
     SysCfb_Init();
+#if MM_4MB_DISABLE_HIRES
+    Fault_SetFrameBuffer(FAULT_FB_ADDRESS, SCREEN_WIDTH, SCREEN_HEIGHT);
+#else
     Fault_SetFrameBuffer(gWorkBuffer, SCREEN_WIDTH, SCREEN_HEIGHT);
+#endif
     Graph_Init(&gfxCtx);
 
     while (nextOvl) {

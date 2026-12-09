@@ -2,6 +2,7 @@
 
 #include "buffers.h"
 #include "main.h"
+#include "mm4mb_config.h"
 #include "segment_symbols.h"
 #include "stack.h"
 #include "libu64/stackcheck.h"
@@ -61,7 +62,11 @@ void Main_InitMemory(void) {
     Main_ClearMemory(memStart, SEGMENT_START(framebuffer_lo));
 
     // Clear the rest of the buffer that was not initialized by Main_InitScreen
+#if MM_4MB_DISABLE_HIRES
+    Main_ClearMemory(gLoBuffer.framebuffer1, SEGMENT_END(framebuffer_lo));
+#else
     Main_ClearMemory(&gLoBuffer.skyboxBuffer, SEGMENT_END(framebuffer_lo));
+#endif
 
     // Clear all the buffers after the `code` segment, up to the end of the available RAM space
     Main_ClearMemory(SEGMENT_END(code), memEnd);

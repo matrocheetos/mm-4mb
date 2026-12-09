@@ -4,9 +4,20 @@
 #include "assert.h"
 #include "gfx.h"
 #include "macros.h"
+#include "mm4mb_config.h"
 #include "stack.h"
 #include "z64save.h"
 
+#if MM_4MB_DISABLE_HIRES
+typedef struct {
+    u16 framebuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
+    u16 framebuffer1[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
+    u16 zbuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
+    u8 pictoPhotoI8[PICTO_PHOTO_SIZE] ALIGNED(64);
+} BufferLow;
+
+static_assert(0x80000500 + sizeof(BufferLow) <= 0x8007F000, "BufferLow overflows into makerom!");
+#else
 typedef union {
     u16 framebufferHiRes[HIRES_BUFFER_HEIGHT][HIRES_BUFFER_WIDTH] ALIGNED(64);
     struct {
@@ -14,16 +25,27 @@ typedef union {
         u8 skyboxBuffer[0x5A360] ALIGNED(16);
     };
 } BufferLow;
+#endif
 
 extern BufferLow gLoBuffer;
-
 
 extern u64 gGfxSPTaskYieldBuffer[OS_YIELD_DATA_SIZE / sizeof(u64)];
 extern STACK(gGfxSPTaskStack, SP_DRAM_STACK_SIZE8);
 extern GfxPool gGfxPools[2];
-extern u8 gAudioHeap[0x138000];
 
+#if MM_4MB_SMALL_AUDIO_HEAP
+#define MM4MB_AUDIO_HEAP_SIZE 0x50000
+#else
+#define MM4MB_AUDIO_HEAP_SIZE 0x138000
+#endif
 
+extern u8 gAudioHeap[MM4MB_AUDIO_HEAP_SIZE];
+
+#if MM_4MB_DISABLE_HIRES
+typedef struct {
+    u8 pad[64] ALIGNED(64);
+} BufferHigh;
+#else
 typedef union {
     u16 framebufferHiRes[HIRES_BUFFER_HEIGHT][HIRES_BUFFER_WIDTH] ALIGNED(64);
     struct {
@@ -32,10 +54,18 @@ typedef union {
         u16 framebuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
     };
 } BufferHigh;
+#endif
 
 extern BufferHigh gHiBuffer;
 
 #ifndef FRAMEBUFFERS_START_ADDR
+#if MM_4MB_DISABLE_HIRES
+#define FRAMEBUFFERS_START_ADDR (PHYS_TO_K0(0x400000) - sizeof(BufferHigh))
+
+static_assert(
+    FRAMEBUFFERS_START_ADDR == 0x803FFFC0,
+    "The expected address of gHiBuffer shifted. Please update said address in buffers.h and in the spec file.");
+#else
 /**
  * The `framebuffers` segment is located at a fixed location in RAM and has a
  * fixed size.
@@ -52,8 +82,10 @@ extern BufferHigh gHiBuffer;
  */
 #define FRAMEBUFFERS_START_ADDR (PHYS_TO_K0(0x800000) - sizeof(BufferHigh))
 
-static_assert(FRAMEBUFFERS_START_ADDR == 0x80780000, "The expected address of gHiBuffer shifted. Please update said address in buffers.h and in the spec file.");
+static_assert(
+    FRAMEBUFFERS_START_ADDR == 0x80780000,
+    "The expected address of gHiBuffer shifted. Please update said address in buffers.h and in the spec file.");
 #endif
-
+#endif
 
 #endif

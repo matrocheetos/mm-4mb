@@ -1,5 +1,6 @@
 #include "z64.h"
 #include "buffers.h"
+#include "mm4mb_config.h"
 #include "regs.h"
 #include "macros.h"
 
@@ -57,6 +58,10 @@ void SysCfb_SetLoResMode(void) {
 }
 
 void SysCfb_SetHiResMode(void) {
+#if MM_4MB_DISABLE_HIRES
+    SysCfb_SetLoResMode();
+    return;
+#else
     gFramebuffers[1] = sCfbHiRes1;
     gFramebuffers[0] = sCfbHiRes0;
     gZBufferPtr = *gZBufferHiRes;
@@ -98,9 +103,16 @@ void SysCfb_SetHiResMode(void) {
     }
 
     gSysCfbHiResEnabled = true;
+#endif
 }
 
 void SysCfb_Init(void) {
+#if MM_4MB_DISABLE_HIRES
+    sCfbLoRes1 = gLoBuffer.framebuffer;
+    sCfbLoRes0 = gLoBuffer.framebuffer1;
+    sCfbHiRes1 = sCfbLoRes1;
+    sCfbHiRes0 = sCfbLoRes0;
+#else
     do {
         sCfbLoRes1 = gLoBuffer.framebuffer;
         sCfbLoRes0 = gHiBuffer.framebuffer;
@@ -110,6 +122,7 @@ void SysCfb_Init(void) {
         sCfbHiRes1 = gLoBuffer.framebufferHiRes;
         sCfbHiRes0 = gHiBuffer.framebufferHiRes;
     } while ((u64)0);
+#endif
 
     SysCfb_SetLoResMode();
 }

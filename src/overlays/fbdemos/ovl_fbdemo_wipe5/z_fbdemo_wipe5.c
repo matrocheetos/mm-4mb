@@ -91,6 +91,10 @@ void TransitionWipe5_Draw(void* thisx, Gfx** gfxP) {
     TransitionWipe5* this = (TransitionWipe5*)thisx;
     s32 alpha = (1.0f - this->unk_0C) * 255.0f;
 
+    if (workBuffer == NULL) {
+        return;
+    }
+
     gDPPipeSync(gfx++);
     gSPLoadUcodeL(gfx++, gspS2DEX2_fifo);
     if (this->unk_10 == 0) {

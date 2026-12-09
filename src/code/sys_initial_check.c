@@ -9,6 +9,7 @@
 
 #include "sys_initial_check.h"
 #include "global.h"
+#include "mm4mb_config.h"
 
 #include "color.h"
 #include "fault.h"
@@ -105,10 +106,17 @@ void Check_DrawRegionLockErrorMessage(void) {
  */
 void Check_ExpansionPak(void) {
     // Expansion pak installed
+#if MM_4MB_MODE
+    if (osMemSize >= 0x400000) {
+        PRINTF(T("メモリサイズチェック OK\n", "Memory size check OK\n"));
+        return;
+    }
+#else
     if (osMemSize >= 0x800000) {
         PRINTF(T("メモリサイズチェック OK\n", "Memory size check OK\n"));
         return;
     }
+#endif
 
     PRINTF(T("メモリサイズチェック NG\n", "Memory size check failed\n"));
     Check_DrawExpansionPakErrorMessage();

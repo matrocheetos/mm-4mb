@@ -22,51 +22,80 @@ void Message_FindMessageNES(PlayState* play, u16 textId) {
     MessageContext* msgCtx = &play->msgCtx;
     Font* font = &msgCtx->font;
 #if MM_4MB_MODE
-    MessageTableEntry chunk[256] ALIGNED(16);
+    MessageTableEntry chunk[66] ALIGNED(16);
+    MessageTableEntry pair[2] ALIGNED(16);
     uintptr_t romStart = SEGMENT_ROM_START(message_table_nes);
     size_t tableSize = SEGMENT_ROM_SIZE(message_table_nes);
-    const char* baseSegment = NULL;
-    const char* fallbackStart = NULL;
-    const char* fallbackEnd = NULL;
-    uintptr_t offset = 0;
+    u32 totalEntries = tableSize / sizeof(MessageTableEntry);
+    const char* baseSegment;
+    const char* fallbackStart;
+    const char* fallbackEnd;
+    s32 lo;
+    s32 hi;
 
-    while (offset < tableSize) {
-        size_t chunkBytes = sizeof(chunk);
-        u32 count;
+    if (totalEntries < 2) {
+        return;
+    }
+
+    DmaMgr_RequestSync(pair, romStart, sizeof(pair));
+    baseSegment = pair[0].segment;
+    fallbackStart = pair[0].segment;
+    fallbackEnd = pair[1].segment;
+
+    if (textId == 0xFFFF) {
+        font->messageStart = fallbackStart - baseSegment;
+        font->messageEnd = fallbackEnd - fallbackStart;
+        return;
+    }
+
+    if (textId == pair[0].textId) {
+        font->messageStart = 0;
+        font->messageEnd = pair[1].segment - baseSegment;
+        return;
+    }
+
+    lo = 0;
+    hi = (s32)totalEntries - 2;
+
+    while ((hi - lo) > 64) {
+        s32 mid = lo + ((hi - lo) >> 1);
+        u16 midId;
+
+        DmaMgr_RequestSync(pair, romStart + ((uintptr_t)mid * sizeof(MessageTableEntry)), sizeof(pair));
+        midId = pair[0].textId;
+
+        if ((midId == 0xFFFF) || ((mid > 0) && (midId == 0))) {
+            hi = mid - 1;
+        } else if (midId == textId) {
+            font->messageStart = pair[0].segment - baseSegment;
+            font->messageEnd = pair[1].segment - pair[0].segment;
+            return;
+        } else if (midId < textId) {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+
+    if (hi >= lo) {
+        u32 scanCount = (u32)(hi - lo + 1);
+        u32 dmaCount = scanCount + 1;
         u32 i;
 
-        if ((tableSize - offset) < chunkBytes) {
-            chunkBytes = tableSize - offset;
-        }
-        DmaMgr_RequestSync(chunk, romStart + offset, chunkBytes);
-        count = chunkBytes / sizeof(MessageTableEntry);
-        if (count < 2) {
-            break;
-        }
+        DmaMgr_RequestSync(chunk, romStart + ((uintptr_t)lo * sizeof(MessageTableEntry)),
+                           dmaCount * sizeof(MessageTableEntry));
+        for (i = 0; i < scanCount; i++) {
+            u16 curId = chunk[i].textId;
 
-        if (offset == 0) {
-            baseSegment = chunk[0].segment;
-            fallbackStart = chunk[0].segment;
-            fallbackEnd = chunk[1].segment;
-        }
-
-        for (i = 0; i < count - 1; i++) {
-            if (chunk[i].textId == 0xFFFF) {
-                font->messageStart = fallbackStart - baseSegment;
-                font->messageEnd = fallbackEnd - fallbackStart;
-                return;
+            if ((curId == 0xFFFF) || (((lo + (s32)i) > 0) && (curId == 0))) {
+                break;
             }
-            if (chunk[i].textId == textId) {
+            if (curId == textId) {
                 font->messageStart = chunk[i].segment - baseSegment;
                 font->messageEnd = chunk[i + 1].segment - chunk[i].segment;
                 return;
             }
         }
-
-        if (chunk[count - 1].textId == 0xFFFF) {
-            break;
-        }
-        offset += (count - 2) * sizeof(MessageTableEntry);
     }
 
     font->messageStart = fallbackStart - baseSegment;

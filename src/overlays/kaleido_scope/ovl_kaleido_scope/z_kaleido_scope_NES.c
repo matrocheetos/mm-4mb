@@ -544,7 +544,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
 
+#if MM_4MB_MODE
+            if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                KaleidoScope_DrawItemSelect(play);
+            }
+#else
             KaleidoScope_DrawItemSelect(play);
+#endif
         }
 
         if ((pauseCtx->pageIndex != PAUSE_MAP) && (pauseCtx->pageIndex != PAUSE_MASK)) {
@@ -564,6 +572,20 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapPageBgTextures);
 
+#if MM_4MB_MODE
+            if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                if (sInDungeonScene) {
+                    KaleidoScope_DrawDungeonMap(play);
+                    Gfx_SetupDL42_Opa(gfxCtx);
+                    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+                    MapDisp_DrawDungeonMap(play);
+                } else {
+                    KaleidoScope_DrawWorldMap(play);
+                }
+            }
+#else
             if (sInDungeonScene) {
                 KaleidoScope_DrawDungeonMap(play);
                 Gfx_SetupDL42_Opa(gfxCtx);
@@ -572,6 +594,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
             } else {
                 KaleidoScope_DrawWorldMap(play);
             }
+#endif
         }
 
         if ((pauseCtx->pageIndex != PAUSE_QUEST) && (pauseCtx->pageIndex != PAUSE_ITEM)) {
@@ -593,7 +616,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx, sQuestPageBgTextures);
 
+#if MM_4MB_MODE
+            if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                KaleidoScope_DrawQuestStatus(play);
+            }
+#else
             KaleidoScope_DrawQuestStatus(play);
+#endif
         }
 
         if ((pauseCtx->pageIndex != PAUSE_MASK) && (pauseCtx->pageIndex != PAUSE_MAP)) {
@@ -615,7 +646,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
 
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->maskPageVtx, sMaskPageBgTextures);
 
+#if MM_4MB_MODE
+            if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                KaleidoScope_DrawMaskSelect(play);
+            }
+#else
             KaleidoScope_DrawMaskSelect(play);
+#endif
         }
 
         switch (pauseCtx->pageIndex) {
@@ -638,7 +677,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                     POLY_OPA_DISP =
                         KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
 
+#if MM_4MB_MODE
+                    if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                        (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                        (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                        KaleidoScope_DrawItemSelect(play);
+                    }
+#else
                     KaleidoScope_DrawItemSelect(play);
+#endif
                 }
                 break;
 
@@ -710,7 +757,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                 POLY_OPA_DISP =
                     KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx, sQuestPageBgTextures);
 
+#if MM_4MB_MODE
+                if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                    (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                    (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                    KaleidoScope_DrawQuestStatus(play);
+                }
+#else
                 KaleidoScope_DrawQuestStatus(play);
+#endif
                 break;
 
             case PAUSE_MASK:
@@ -731,7 +786,15 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                 POLY_OPA_DISP =
                     KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->maskPageVtx, sMaskPageBgTextures);
 
+#if MM_4MB_MODE
+                if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
+                    (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
+                    (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
+                    KaleidoScope_DrawMaskSelect(play);
+                }
+#else
                 KaleidoScope_DrawMaskSelect(play);
+#endif
                 break;
         }
     }

@@ -7,9 +7,12 @@
 #include "attributes.h"
 #include "sys_cfb.h"
 #include "libu64/loadfragment.h"
+#include "mm4mb_config.h"
 
 // Variables are put before most headers as a hacky way to bypass bss reordering
+#if !MM_4MB_MODE
 FaultClient sActorFaultClient; // 2 funcs
+#endif
 
 struct CollisionPoly* D_801ED8B0; // 1 func
 s32 D_801ED8B4;                   // 2 funcs
@@ -70,6 +73,7 @@ s32 Actor_CullingVolumeTest(PlayState* play, Actor* actor, Vec3f* projPos, f32 p
 void Actor_AddToCategory(ActorContext* actorCtx, Actor* actor, u8 actorCategory);
 Actor* Actor_RemoveFromCategory(PlayState* play, ActorContext* actorCtx, Actor* actorToRemove);
 
+#if !MM_4MB_MODE
 void Actor_PrintLists(ActorContext* actorCtx) {
     ActorListEntry* actorList = &actorCtx->actorLists[0];
     Actor* actor;
@@ -88,6 +92,7 @@ void Actor_PrintLists(ActorContext* actorCtx) {
         }
     }
 }
+#endif
 
 void ActorShape_Init(ActorShape* actorShape, f32 yOffset, ActorShadowFunc shadowDraw, f32 shadowScale) {
     actorShape->yOffset = yOffset;
@@ -2534,7 +2539,9 @@ void Actor_InitContext(PlayState* play, ActorContext* actorCtx, ActorEntry* acto
     Actor_SpawnEntry(actorCtx, actorEntry, play);
     Attention_Init(&actorCtx->attention, actorCtx->actorLists[ACTORCAT_PLAYER].first, play);
     Actor_InitHalfDaysBit(actorCtx);
+#if !MM_4MB_MODE
     Fault_AddClient(&sActorFaultClient, (void*)Actor_PrintLists, actorCtx, NULL);
+#endif
     Player_SpawnHorse(play, (Player*)actorCtx->actorLists[ACTORCAT_PLAYER].first);
 }
 
@@ -3337,7 +3344,9 @@ void Actor_KillAllOnHalfDayChange(PlayState* play, ActorContext* actorCtx) {
 void Actor_CleanupContext(ActorContext* actorCtx, PlayState* play) {
     s32 category;
 
+#if !MM_4MB_MODE
     Fault_RemoveClient(&sActorFaultClient);
+#endif
 
     for (category = 0; category < ACTORCAT_MAX; category++) {
         if (category != ACTORCAT_PLAYER) {

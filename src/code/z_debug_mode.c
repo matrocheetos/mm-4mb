@@ -5,6 +5,31 @@
 #include "gfxalloc.h"
 #include "libu64/gfxprint.h"
 #include "macros.h"
+#include "mm4mb_config.h"
+
+#if MM_4MB_MODE
+
+void Debug_ClearTextDrawFlags(void) {
+}
+
+void Debug_ScreenText(s32 index, s32 colorIndex, const char* text) {
+    (void)index;
+    (void)colorIndex;
+    (void)text;
+}
+
+void DebugCamera_ScreenText(u8 x, u8 y, u8 colorIndex, const char* text) {
+    (void)x;
+    (void)y;
+    (void)colorIndex;
+    (void)text;
+}
+
+void Debug_DrawText(GraphicsContext* gfxCtx) {
+    (void)gfxCtx;
+}
+
+#else
 
 typedef struct {
     /* 0x0 */ u8 colorIndex;
@@ -167,3 +192,4 @@ void Debug_DrawText(GraphicsContext* gfxCtx) {
 
     GfxPrint_Destroy(&printer);
 }
+#endif

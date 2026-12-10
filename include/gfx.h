@@ -35,11 +35,11 @@ typedef struct GfxPool {
     /* 0x00000 */ u16 headMagic; // GFXPOOL_HEAD_MAGIC
     /* 0x00008 */ GfxMasterList master;
 #if MM_4MB_MODE
-    Gfx polyXluBuffer[0x240];
-    Gfx overlayBuffer[0x100];
+    Gfx polyXluBuffer[0x1C0];
+    Gfx overlayBuffer[0x80];
     Gfx workBuffer[0x40];
     Gfx debugBuffer[0x40];
-    Gfx polyOpaBuffer[0xA80];
+    Gfx polyOpaBuffer[0xC00];
 #else
     /* 0x00308 */ Gfx polyXluBuffer[0x800];
     /* 0x04308 */ Gfx overlayBuffer[0x400];

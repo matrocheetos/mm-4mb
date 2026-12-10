@@ -545,6 +545,19 @@ void FileSelect_ConfigModeUpdate(GameState* thisx) {
     sConfigModeUpdateFuncs[this->configMode](&this->state);
 }
 
+#if MM_4MB_MODE
+static Vtx* sMm4mbVtxPool[2][5];
+
+Vtx* FileSelect_AllocVtx(FileSelectState* this, s32 slot, size_t count) {
+    u32 bufIdx = this->state.gfxCtx->gfxPoolIdx & 1;
+
+    if (sMm4mbVtxPool[bufIdx][slot] == NULL) {
+        sMm4mbVtxPool[bufIdx][slot] = THA_AllocTailAlign16(&this->state.tha, count * sizeof(Vtx));
+    }
+    return sMm4mbVtxPool[bufIdx][slot];
+}
+#endif
+
 void FileSelect_SetWindowVtx(GameState* thisx) {
     FileSelectState* this = (FileSelectState*)thisx;
     s16 i;
@@ -554,7 +567,7 @@ void FileSelect_SetWindowVtx(GameState* thisx) {
     s32 tmp2;
     s32 tmp3;
 
-    this->windowVtx = GRAPH_ALLOC(this->state.gfxCtx, 80 * sizeof(Vtx));
+    this->windowVtx = FileSelect_AllocVtx(this, 0, 80);
     tmp = this->windowPosX - 90;
 
     for (x = 0, i = 0; i < 4; i++) {
@@ -673,7 +686,7 @@ void FileSelect_SetWindowContentVtx(GameState* thisx) {
     s32 posX;
     s32 index;
 
-    this->windowContentVtx = GRAPH_ALLOC(this->state.gfxCtx, 960 * sizeof(Vtx));
+    this->windowContentVtx = FileSelect_AllocVtx(this, 1, 960);
 
     // Initialize all windowContentVtx
     for (vtxId = 0; vtxId < 960; vtxId += 4) {
@@ -2509,6 +2522,18 @@ void FileSelect_Init(GameState* thisx) {
     FileSelectState* this = (FileSelectState*)thisx;
     size_t size;
 
+#if MM_4MB_MODE
+    {
+        s32 i;
+        s32 j;
+
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < 5; j++) {
+                sMm4mbVtxPool[i][j] = NULL;
+            }
+        }
+    }
+#endif
     GameState_SetFramerateDivisor(&this->state, 1);
     Matrix_Init(&this->state);
     ShrinkWindow_Init();

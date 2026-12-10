@@ -67,7 +67,7 @@ void FileSelect_SetKeyboardVtx(GameState* thisx) {
     s16 phi_t1;
     s16 phi_s2;
 
-    this->keyboardVtx = GRAPH_ALLOC(this->state.gfxCtx, sizeof(Vtx) * 4 * 5 * 13);
+    this->keyboardVtx = FileSelect_AllocVtx(this, 2, 4 * 5 * 13);
 
     phi_s1 = 0x26;
 
@@ -114,7 +114,7 @@ void FileSelect_SetKeyboardVtx(GameState* thisx) {
         phi_s1 -= 0x10;
     }
 
-    this->keyboard2Vtx = GRAPH_ALLOC(this->state.gfxCtx, sizeof(Vtx) * 24);
+    this->keyboard2Vtx = FileSelect_AllocVtx(this, 3, 24);
 
     for (phi_t1 = 0, phi_t3 = 0; phi_t3 < 6; phi_t3++, phi_t1 += 4) {
 
@@ -204,7 +204,7 @@ void FileSelect_SetNameEntryVtx(GameState* thisx) {
         gSP1Quadrangle(POLY_OPA_DISP++, var_s0, var_s0 + 2, var_s0 + 3, var_s0 + 1, 0);
     }
 
-    this->nameEntryVtx = GRAPH_ALLOC(this->state.gfxCtx, 44 * sizeof(Vtx));
+    this->nameEntryVtx = FileSelect_AllocVtx(this, 4, 44);
 
     for (var_s0 = 0, var_t1 = 0; var_t1 < 44; var_t1 += 4, var_s0++) {
         if ((var_s0 > 0) && (var_s0 < 9)) {

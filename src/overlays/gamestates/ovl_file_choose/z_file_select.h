@@ -2,31 +2,32 @@
 #define FILE_SELECT_H
 
 #include "global.h"
+#include "mm4mb_config.h"
 #include "z64game.h"
 #include "z64message.h"
 #include "z64skybox.h"
 #include "z64view.h"
-
 
 // `sramCtx->noFlashSaveBuf` is never allocated space, so should never be used
 // Slot offsets are also based on OoT SaveContext sizes, and contains incorrect sizes from MM
 // Macros appear to be remnant from OoT
 #define NO_FLASH_GET_NEWF(sramCtx, slotNum, index) \
     (sramCtx->noFlashSaveBuf[gSramSlotOffsets[slotNum] + offsetof(SaveContext, save.saveInfo.playerData.newf[index])])
-#define NO_FLASH_SLOT_OCCUPIED(sramCtx, slotNum)                                                  \
+#define NO_FLASH_SLOT_OCCUPIED(sramCtx, slotNum)                                                           \
     ((NO_FLASH_GET_NEWF(sramCtx, slotNum, 0) == 'Z') || (NO_FLASH_GET_NEWF(sramCtx, slotNum, 1) == 'E') || \
      (NO_FLASH_GET_NEWF(sramCtx, slotNum, 2) == 'L') || (NO_FLASH_GET_NEWF(sramCtx, slotNum, 3) == 'D') || \
      (NO_FLASH_GET_NEWF(sramCtx, slotNum, 4) == 'A') || (NO_FLASH_GET_NEWF(sramCtx, slotNum, 5) == '3'))
 
 #define GET_NEWF(fileSelect, slotNum, index) (fileSelect->newf[slotNum][index])
-#define SLOT_OCCUPIED(fileSelect, slotNum)                                                                 \
+#define SLOT_OCCUPIED(fileSelect, slotNum)                                                     \
     ((GET_NEWF(fileSelect, slotNum, 0) == 'Z') && (GET_NEWF(fileSelect, slotNum, 1) == 'E') && \
      (GET_NEWF(fileSelect, slotNum, 2) == 'L') && (GET_NEWF(fileSelect, slotNum, 3) == 'D') && \
      (GET_NEWF(fileSelect, slotNum, 4) == 'A') && (GET_NEWF(fileSelect, slotNum, 5) == '3'))
 
 // Init mode: Initial setup as the file select is starting up, fades and slides in various menu elements
-// Config mode: Handles the bulk of the file select, various configuration tasks like picking a file, copy/erase, and the options menu
-// Select mode: Displays the selected file with various details about it, and allows the player to confirm and open it
+// Config mode: Handles the bulk of the file select, various configuration tasks like picking a file, copy/erase, and
+// the options menu Select mode: Displays the selected file with various details about it, and allows the player to
+// confirm and open it
 typedef enum {
     /* 0 */ FS_MENU_MODE_INIT,
     /* 1 */ FS_MENU_MODE_CONFIG,
@@ -210,13 +211,13 @@ typedef struct FileSelectState {
     /* 0x24474 */ u8 walletUpgrades[4];
     /* 0x24478 */ u8 maskCount[4];
     /* 0x2447C */ u8 heartPieceCount[4];
-    /* 0x24480 */ s16 buttonIndex; // enum will depend on `ConfigMode`
+    /* 0x24480 */ s16 buttonIndex;        // enum will depend on `ConfigMode`
     /* 0x24482 */ s16 confirmButtonIndex; // see `ConfirmButtonIndex` enum
-    /* 0x24484 */ s16 menuMode; // see `MenuMode` enum
-    /* 0x24486 */ s16 configMode; // see `ConfigMode` enum
-    /* 0x24488 */ s16 prevConfigMode; // see `ConfigMode` enum
-    /* 0x2448A */ s16 nextConfigMode; // see `ConfigMode` enum
-    /* 0x2448C */ s16 selectMode; // see `SelectMode` enum
+    /* 0x24484 */ s16 menuMode;           // see `MenuMode` enum
+    /* 0x24486 */ s16 configMode;         // see `ConfigMode` enum
+    /* 0x24488 */ s16 prevConfigMode;     // see `ConfigMode` enum
+    /* 0x2448A */ s16 nextConfigMode;     // see `ConfigMode` enum
+    /* 0x2448C */ s16 selectMode;         // see `SelectMode` enum
     /* 0x2448E */ s16 selectedFileIndex;
     /* 0x24490 */ UNK_TYPE1 pad24490[0x2];
     /* 0x24492 */ s16 fileNamesY[3];
@@ -225,7 +226,7 @@ typedef struct FileSelectState {
     /* 0x244A6 */ s16 copyDestFileIndex;
     /* 0x244A8 */ s16 warningLabel;
     /* 0x244AA */ s16 warningButtonIndex;
-    /* 0x244AC */ s16 titleLabel; // see `TitleLabel` enum
+    /* 0x244AC */ s16 titleLabel;     // see `TitleLabel` enum
     /* 0x244AE */ s16 nextTitleLabel; // see `TitleLabel` enum
     /* 0x244B0 */ s16 windowColor[3];
     /* 0x244B6 */ s16 titleAlpha[2]; // see `TitleIndex` enum
@@ -273,6 +274,12 @@ typedef struct FileSelectState {
     /* 0x2454E */ s16 unk_2454E;
     /* 0x24550 */ s16 unk_24550;
 } FileSelectState; // size = 0x24558
+
+#if MM_4MB_MODE
+Vtx* FileSelect_AllocVtx(FileSelectState* this, s32 slot, size_t count);
+#else
+#define FileSelect_AllocVtx(this, slot, count) GRAPH_ALLOC((this)->state.gfxCtx, (count) * sizeof(Vtx))
+#endif
 
 void FileSelect_Init(GameState* thisx);
 void FileSelect_Destroy(GameState* thisx);

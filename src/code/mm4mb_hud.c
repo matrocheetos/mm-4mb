@@ -63,7 +63,7 @@ void MM4MB_DrawMemHud(PlayState* play) {
     }
 
     gfxCtx = play->state.gfxCtx;
-    if ((gfxCtx == NULL) || (THGA_GetRemaining(&gfxCtx->polyOpa) < 0x2800)) {
+    if ((gfxCtx == NULL) || (THGA_GetRemaining(&gfxCtx->polyOpa) < 0x1800)) {
         return;
     }
 

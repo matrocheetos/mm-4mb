@@ -4,13 +4,13 @@
 
 #define SPARK_COUNT 3
 #if MM_4MB_MODE
-#define BLURE_COUNT 12
+#define BLURE_COUNT 8
 #else
 #define BLURE_COUNT 25
 #endif
 #define SHIELD_PARTICLE_COUNT 3
 #if MM_4MB_MODE
-#define TIRE_MARK_COUNT 6
+#define TIRE_MARK_COUNT 4
 #else
 #define TIRE_MARK_COUNT 15
 #endif

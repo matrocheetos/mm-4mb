@@ -388,7 +388,7 @@ void Graph_ThreadEntry(void* arg) {
 
     SysCfb_Init();
 #if MM_4MB_DISABLE_HIRES
-    Fault_SetFrameBuffer(FAULT_FB_ADDRESS, SCREEN_WIDTH, SCREEN_HEIGHT);
+    Fault_SetFrameBuffer(SysCfb_GetFramebuffer(0), SCREEN_WIDTH, SCREEN_HEIGHT);
 #else
     Fault_SetFrameBuffer(gWorkBuffer, SCREEN_WIDTH, SCREEN_HEIGHT);
 #endif

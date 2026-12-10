@@ -2209,7 +2209,11 @@ void Play_Init(GameState* thisx) {
     SoundSource_InitAll(this);
     EffFootmark_Init(this);
     Effect_Init(this);
+#if MM_4MB_MODE
+    EffectSs_InitInfo(this, 64);
+#else
     EffectSs_InitInfo(this, 100);
+#endif
     CollisionCheck_InitContext(this, &this->colChkCtx);
     AnimTaskQueue_Reset(&this->animTaskQueue);
     Cutscene_InitContext(this, &this->csCtx);

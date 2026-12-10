@@ -50,6 +50,72 @@ s32 Object_SpawnPersistent(ObjectContext* objectCtx, s16 id) {
 }
 
 #if MM_4MB_MODE
+#include "src/code/mm4mb_scene_obj_table.inc.c"
+
+static size_t Object_EstimateExactObjectSpace(PlayState* play) {
+    size_t total = 0;
+    SceneCmd* cmd = play->sceneSegment;
+    bool followedAlt = false;
+    s16 subKeepId = OBJECT_INVALID;
+    u8 form = GET_PLAYER_FORM;
+    u32 i;
+
+    total += ALIGN16(gObjectTable[GAMEPLAY_KEEP].vromEnd - gObjectTable[GAMEPLAY_KEEP].vromStart);
+    total += ALIGN16(gObjectTable[OBJECT_LINK_CHILD].vromEnd - gObjectTable[OBJECT_LINK_CHILD].vromStart);
+    if (form != PLAYER_FORM_HUMAN) {
+        s16 formObjId = gPlayerFormObjectIds[form];
+
+        if ((formObjId > OBJECT_INVALID) && (formObjId < OBJECT_ID_MAX)) {
+            total += ALIGN16(gObjectTable[formObjId].vromEnd - gObjectTable[formObjId].vromStart);
+        }
+    }
+
+    if (cmd != NULL) {
+        while (true) {
+            u32 cmdId = cmd->base.code;
+
+            if ((cmdId == SCENE_CMD_ID_END) || (cmdId >= SCENE_CMD_MAX)) {
+                break;
+            }
+
+            if ((cmdId == SCENE_CMD_ID_ALTERNATE_HEADER_LIST) && !followedAlt && (gSaveContext.sceneLayer != 0)) {
+                SceneCmd* altHeader =
+                    ((SceneCmd**)Lib_SegmentedToVirtual(cmd->altHeaders.segment))[gSaveContext.sceneLayer - 1];
+
+                if (altHeader != NULL) {
+                    cmd = Lib_SegmentedToVirtual(altHeader);
+                    followedAlt = true;
+                    continue;
+                }
+            } else if (cmdId == SCENE_CMD_ID_SPECIAL_FILES) {
+                subKeepId = cmd->specialFiles.subKeepId;
+                break;
+            }
+
+            cmd++;
+        }
+    }
+
+    if ((subKeepId > OBJECT_INVALID) && (subKeepId < OBJECT_ID_MAX)) {
+        total += ALIGN16(gObjectTable[subKeepId].vromEnd - gObjectTable[subKeepId].vromStart);
+    }
+
+    if ((play->sceneId >= 0) && (play->sceneId < (s32)ARRAY_COUNT(sMm4mbSceneLayer0Objs))) {
+        const Mm4mbSceneObjSpan* span =
+            (gSaveContext.sceneLayer != 0) ? &sMm4mbSceneAltObjs[play->sceneId] : &sMm4mbSceneLayer0Objs[play->sceneId];
+
+        for (i = 0; i < span->count; i++) {
+            u16 objId = sMm4mbSceneObjIds[span->offset + i];
+
+            if (objId < OBJECT_ID_MAX) {
+                total += ALIGN16(gObjectTable[objId].vromEnd - gObjectTable[objId].vromStart);
+            }
+        }
+    }
+
+    return ALIGN16(total + (4 * 1024));
+}
+
 static size_t Object_EstimatePostInitReserve(PlayState* play) {
     SceneCmd* cmd = play->sceneSegment;
     bool followedAlt = false;
@@ -143,7 +209,7 @@ static size_t Object_EstimatePostInitReserve(PlayState* play) {
         areaTexReserve = sSceneTextureFiles[areaTexIdx].vromEnd - sSceneTextureFiles[areaTexIdx].vromStart;
     }
 
-    return ALIGN16((164 * 1024) + roomReserve + skyboxReserve + areaTexReserve);
+    return ALIGN16((260 * 1024) + roomReserve + skyboxReserve + areaTexReserve);
 }
 #endif
 
@@ -168,6 +234,11 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
     {
         size_t thaRem = THA_GetRemaining(&gameState->tha);
         const size_t minReserve = Object_EstimatePostInitReserve(play);
+        const size_t exactObjSpace = Object_EstimateExactObjectSpace(play);
+
+        if ((exactObjSpace > 0) && (spaceSize > exactObjSpace)) {
+            spaceSize = exactObjSpace;
+        }
 
         if ((thaRem > minReserve) && (spaceSize > (thaRem - minReserve))) {
             spaceSize = ALIGN16(thaRem - minReserve);
@@ -359,9 +430,11 @@ void Scene_CommandSpecialFiles(PlayState* play, SceneCmd* cmd) {
         gSegments[0x05] = OS_K0_TO_PHYSICAL(play->objectCtx.slots[play->objectCtx.subKeepSlot].segment);
     }
 
+#if !MM_4MB_MODE
     if (cmd->specialFiles.naviQuestHintFileId != NAVI_QUEST_HINTS_NONE) {
         play->naviQuestHints = Play_LoadFile(play, &sNaviQuestHintFiles[cmd->specialFiles.naviQuestHintFileId - 1]);
     }
+#endif
 }
 
 // SceneTableEntry Header Command 0x08: Room Behavior

@@ -15,6 +15,8 @@ typedef struct {
     u16 zbuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
     u8 pictoPhotoI8[PICTO_PHOTO_SIZE] ALIGNED(64);
     u64 gfxSPTaskOutputBuffer[0x1000] ALIGNED(64);
+    u64 gfxSPTaskYieldBuffer[OS_YIELD_DATA_SIZE / sizeof(u64)] ALIGNED(16);
+    STACK(gfxSPTaskStack, SP_DRAM_STACK_SIZE8) ALIGNED(16);
 } BufferLow;
 
 static_assert(0x80000500 + sizeof(BufferLow) <= 0x8007F000, "BufferLow overflows into makerom!");
@@ -30,12 +32,17 @@ typedef union {
 
 extern BufferLow gLoBuffer;
 
+#if MM_4MB_DISABLE_HIRES
+#define gGfxSPTaskYieldBuffer gLoBuffer.gfxSPTaskYieldBuffer
+#define gGfxSPTaskStack gLoBuffer.gfxSPTaskStack
+#else
 extern u64 gGfxSPTaskYieldBuffer[OS_YIELD_DATA_SIZE / sizeof(u64)];
 extern STACK(gGfxSPTaskStack, SP_DRAM_STACK_SIZE8);
+#endif
 extern GfxPool gGfxPools[2];
 
 #if MM_4MB_SMALL_AUDIO_HEAP
-#define MM4MB_AUDIO_HEAP_SIZE 0x45000
+#define MM4MB_AUDIO_HEAP_SIZE 0x42000
 #else
 #define MM4MB_AUDIO_HEAP_SIZE 0x138000
 #endif

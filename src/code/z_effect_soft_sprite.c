@@ -4,6 +4,7 @@
 #include "libu64/loadfragment.h"
 #include "zelda_arena.h"
 #include "global.h"
+#include "mm4mb_config.h"
 
 void EffectSs_Reset(EffectSs* effectSs);
 
@@ -234,6 +235,31 @@ void EffectSs_Update(PlayState* play, s32 index) {
 }
 
 void EffectSs_UpdateAll(PlayState* play) {
+#if MM_4MB_CPU_OPTS
+    EffectSs* effectSs = sEffectSsInfo.table;
+    EffectSs* end = effectSs + sEffectSsInfo.tableSize;
+    s32 i = 0;
+
+    for (; effectSs < end; effectSs++, i++) {
+        if (effectSs->life > -1) {
+            effectSs->life--;
+
+            if (effectSs->life < 0) {
+                EffectSs_Delete(effectSs);
+            } else if (effectSs->update != NULL) {
+                effectSs->velocity.x += effectSs->accel.x;
+                effectSs->velocity.y += effectSs->accel.y;
+                effectSs->velocity.z += effectSs->accel.z;
+
+                effectSs->pos.x += effectSs->velocity.x;
+                effectSs->pos.y += effectSs->velocity.y;
+                effectSs->pos.z += effectSs->velocity.z;
+
+                effectSs->update(play, i, effectSs);
+            }
+        }
+    }
+#else
     s32 i;
 
     for (i = 0; i < sEffectSsInfo.tableSize; i++) {
@@ -249,6 +275,7 @@ void EffectSs_UpdateAll(PlayState* play) {
             EffectSs_Update(play, i);
         }
     }
+#endif
 }
 
 void EffectSs_Draw(PlayState* play, s32 index) {
@@ -266,6 +293,24 @@ void EffectSs_DrawAll(PlayState* play) {
     Lights_BindAll(lights, play->lightCtx.listHead, NULL, play);
     Lights_Draw(lights, play->state.gfxCtx);
 
+#if MM_4MB_CPU_OPTS
+    {
+        EffectSs* effectSs = sEffectSsInfo.table;
+        EffectSs* end = effectSs + sEffectSsInfo.tableSize;
+
+        for (i = 0; effectSs < end; effectSs++, i++) {
+            if (effectSs->life > -1) {
+                if ((effectSs->pos.x > BGCHECK_Y_MAX) || (effectSs->pos.x < BGCHECK_Y_MIN) ||
+                    (effectSs->pos.y > BGCHECK_Y_MAX) || (effectSs->pos.y < BGCHECK_Y_MIN) ||
+                    (effectSs->pos.z > BGCHECK_Y_MAX) || (effectSs->pos.z < BGCHECK_Y_MIN)) {
+                    EffectSs_Delete(effectSs);
+                } else if (effectSs->draw != NULL) {
+                    effectSs->draw(play, i, effectSs);
+                }
+            }
+        }
+    }
+#else
     for (i = 0; i < sEffectSsInfo.tableSize; i++) {
         if (sEffectSsInfo.table[i].life > -1) {
             if ((sEffectSsInfo.table[i].pos.x > BGCHECK_Y_MAX) || (sEffectSsInfo.table[i].pos.x < BGCHECK_Y_MIN) ||
@@ -277,6 +322,7 @@ void EffectSs_DrawAll(PlayState* play) {
             }
         }
     }
+#endif
 }
 
 /**

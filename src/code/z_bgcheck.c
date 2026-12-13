@@ -1,3 +1,4 @@
+#include "mm4mb_config.h"
 #include "z64bgcheck.h"
 
 #include "libc64/fixed_point.h"
@@ -345,7 +346,56 @@ s32 CollisionPoly_CheckYIntersect(CollisionPoly* poly, Vec3s* vtxList, f32 x, f3
     f32 nx;
     f32 ny;
     f32 nz;
+#if MM_4MB_CPU_OPTS
+    Vec3s* vA = &vtxList[COLPOLY_VTX_INDEX(poly->flags_vIA)];
+    Vec3s* vB = &vtxList[COLPOLY_VTX_INDEX(poly->flags_vIB)];
+    Vec3s* vC = &vtxList[(s32)poly->vIC];
+    f32 minV;
+    f32 maxV;
 
+    if (vA->x < vB->x) {
+        minV = vA->x;
+        maxV = vB->x;
+    } else {
+        minV = vB->x;
+        maxV = vA->x;
+    }
+    if (vC->x < minV) {
+        minV = vC->x;
+    } else if (vC->x > maxV) {
+        maxV = vC->x;
+    }
+    if ((x < (minV - checkDist)) || ((maxV + checkDist) < x)) {
+        return 0;
+    }
+
+    if (vA->z < vB->z) {
+        minV = vA->z;
+        maxV = vB->z;
+    } else {
+        minV = vB->z;
+        maxV = vA->z;
+    }
+    if (vC->z < minV) {
+        minV = vC->z;
+    } else if (vC->z > maxV) {
+        maxV = vC->z;
+    }
+    if ((z < (minV - checkDist)) || ((maxV + checkDist) < z)) {
+        return 0;
+    }
+
+    D_801EDA18[0].x = vA->x;
+    D_801EDA18[0].y = vA->y;
+    D_801EDA18[0].z = vA->z;
+    D_801EDA18[1].x = vB->x;
+    D_801EDA18[1].y = vB->y;
+    D_801EDA18[1].z = vB->z;
+    D_801EDA18[2].x = vC->x;
+    D_801EDA18[2].y = vC->y;
+    D_801EDA18[2].z = vC->z;
+    (void)sVerts;
+#else
     sVerts = &vtxList[COLPOLY_VTX_INDEX(poly->flags_vIA)];
     D_801EDA18[0].x = sVerts->x;
     D_801EDA18[0].y = sVerts->y;
@@ -362,6 +412,7 @@ s32 CollisionPoly_CheckYIntersect(CollisionPoly* poly, Vec3s* vtxList, f32 x, f3
     if (!Math3D_CirSquareVsTriSquareZX(&D_801EDA18[0], &D_801EDA18[1], &D_801EDA18[2], z, x, checkDist)) {
         return 0;
     }
+#endif
     nx = COLPOLY_GET_NORMAL(poly->normal.x);
     ny = COLPOLY_GET_NORMAL(poly->normal.y);
     nz = COLPOLY_GET_NORMAL(poly->normal.z);
@@ -449,6 +500,66 @@ s32 CollisionPoly_SphVsPoly(CollisionPoly* poly, Vec3s* vtxList, Vec3f* center, 
     static Sphere16 sSphere; // D_801EDBA8
     static TriNorm sTri;     // D_801EDBB0
     Vec3f intersect;
+
+#if MM_4MB_CPU_OPTS
+    Vec3s* vA = &vtxList[COLPOLY_VTX_INDEX(poly->flags_vIA)];
+    Vec3s* vB = &vtxList[COLPOLY_VTX_INDEX(poly->flags_vIB)];
+    Vec3s* vC = &vtxList[poly->vIC];
+    f32 sCx = (s16)center->x;
+    f32 sCy = (s16)center->y;
+    f32 sCz = (s16)center->z;
+    f32 sR = (s16)radius;
+    f32 minV;
+    f32 maxV;
+
+    if (vA->x < vB->x) {
+        minV = vA->x;
+        maxV = vB->x;
+    } else {
+        minV = vB->x;
+        maxV = vA->x;
+    }
+    if (vC->x < minV) {
+        minV = vC->x;
+    } else if (vC->x > maxV) {
+        maxV = vC->x;
+    }
+    if ((sCx < (minV - sR)) || ((maxV + sR) < sCx)) {
+        return false;
+    }
+
+    if (vA->z < vB->z) {
+        minV = vA->z;
+        maxV = vB->z;
+    } else {
+        minV = vB->z;
+        maxV = vA->z;
+    }
+    if (vC->z < minV) {
+        minV = vC->z;
+    } else if (vC->z > maxV) {
+        maxV = vC->z;
+    }
+    if ((sCz < (minV - sR)) || ((maxV + sR) < sCz)) {
+        return false;
+    }
+
+    if (vA->y < vB->y) {
+        minV = vA->y;
+        maxV = vB->y;
+    } else {
+        minV = vB->y;
+        maxV = vA->y;
+    }
+    if (vC->y < minV) {
+        minV = vC->y;
+    } else if (vC->y > maxV) {
+        maxV = vC->y;
+    }
+    if ((sCy < (minV - sR)) || ((maxV + sR) < sCy)) {
+        return false;
+    }
+#endif
 
     CollisionPoly_GetVertices(poly, vtxList, sTri.vtx);
     CollisionPoly_GetNormalF(poly, &sTri.plane.normal.x, &sTri.plane.normal.y, &sTri.plane.normal.z);
@@ -709,6 +820,33 @@ s32 BgCheck_SphVsStaticWall(StaticLookup* lookup, CollisionContext* colCtx, u16 
             break;
         }
 
+#if MM_4MB_CPU_OPTS
+        if (COLPOLY_VTX_CHECK_FLAGS_ANY(curPoly->flags_vIA, xpFlags) ||
+            (COLPOLY_VTX_CHECK_FLAGS_ANY(curPoly->flags_vIB, COLPOLY_VIB_FLAG_4) &&
+             (((actor != NULL) && (actor->category != ACTORCAT_PLAYER)) ||
+              ((actor == NULL) && (xpFlags != COLPOLY_IGNORE_CAMERA))))) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &colCtx->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+
+        nx = COLPOLY_GET_NORMAL(curPoly->normal.x);
+        ny = COLPOLY_GET_NORMAL(curPoly->normal.y);
+        nz = COLPOLY_GET_NORMAL(curPoly->normal.z);
+        planeDist = Math3D_DistPlaneToPos(nx, ny, nz, curPoly->dist, &resultPos);
+        if (radius < fabsf(planeDist)) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &colCtx->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        normalXZ = sqrtf(SQ(nx) + SQ(nz));
+#else
         nx = COLPOLY_GET_NORMAL(curPoly->normal.x);
         ny = COLPOLY_GET_NORMAL(curPoly->normal.y);
         nz = COLPOLY_GET_NORMAL(curPoly->normal.z);
@@ -725,6 +863,7 @@ s32 BgCheck_SphVsStaticWall(StaticLookup* lookup, CollisionContext* colCtx, u16 
                 continue;
             }
         }
+#endif
 
         invNormalXZ = 1.0f / normalXZ;
         temp_f16 = fabsf(nz) * invNormalXZ;
@@ -797,6 +936,33 @@ s32 BgCheck_SphVsStaticWall(StaticLookup* lookup, CollisionContext* colCtx, u16 
             break;
         }
 
+#if MM_4MB_CPU_OPTS
+        if (COLPOLY_VTX_CHECK_FLAGS_ANY(curPoly->flags_vIA, xpFlags) ||
+            (COLPOLY_VTX_CHECK_FLAGS_ANY(curPoly->flags_vIB, COLPOLY_VIB_FLAG_4) &&
+             (((actor != NULL) && (actor->category != ACTORCAT_PLAYER)) ||
+              ((actor == NULL) && (xpFlags != COLPOLY_IGNORE_CAMERA))))) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &colCtx->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+
+        nx = COLPOLY_GET_NORMAL(curPoly->normal.x);
+        ny = COLPOLY_GET_NORMAL(curPoly->normal.y);
+        nz = COLPOLY_GET_NORMAL(curPoly->normal.z);
+        planeDist = Math3D_DistPlaneToPos(nx, ny, nz, curPoly->dist, &resultPos);
+        if (radius < fabsf(planeDist)) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &colCtx->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        normalXZ = sqrtf(SQ(nx) + SQ(nz));
+#else
         nx = COLPOLY_GET_NORMAL(curPoly->normal.x);
         ny = COLPOLY_GET_NORMAL(curPoly->normal.y);
         nz = COLPOLY_GET_NORMAL(curPoly->normal.z);
@@ -813,6 +979,7 @@ s32 BgCheck_SphVsStaticWall(StaticLookup* lookup, CollisionContext* colCtx, u16 
                 continue;
             }
         }
+#endif
 
         invNormalXZ = 1.0f / normalXZ;
         temp_f16 = fabsf(nx) * invNormalXZ;
@@ -3458,6 +3625,30 @@ s32 BgCheck_SphVsDynaWallInBgActor(CollisionContext* colCtx, u16 xpFlags, DynaCo
     while (true) {
         polyId = curNode->polyId;
         poly = &dyna->polyList[polyId];
+#if MM_4MB_CPU_OPTS
+        if (COLPOLY_VTX_CHECK_FLAGS_ANY(poly->flags_vIA, xpFlags) ||
+            (COLPOLY_VTX_CHECK_FLAGS_ANY(poly->flags_vIB, COLPOLY_VIB_FLAG_4) &&
+             (((actor != NULL) && (actor->category != ACTORCAT_PLAYER)) ||
+              ((actor == NULL) && (xpFlags != COLPOLY_IGNORE_CAMERA))))) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &dyna->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        CollisionPoly_GetNormalF(poly, &nx, &ny, &nz);
+        planeDist = Math3D_DistPlaneToPos(nx, ny, nz, poly->dist, &resultPos);
+        if (radius < fabsf(planeDist)) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &dyna->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        normalXZ = sqrtf(SQ(nx) + SQ(nz));
+#else
         CollisionPoly_GetNormalF(poly, &nx, &ny, &nz);
         normalXZ = sqrtf(SQ(nx) + SQ(nz));
 
@@ -3473,6 +3664,7 @@ s32 BgCheck_SphVsDynaWallInBgActor(CollisionContext* colCtx, u16 xpFlags, DynaCo
                 continue;
             }
         }
+#endif
         invNormalXZ = 1.0f / normalXZ;
         temp_f18 = fabsf(nz) * invNormalXZ;
         if (temp_f18 < 0.4f) {
@@ -3535,6 +3727,30 @@ s32 BgCheck_SphVsDynaWallInBgActor(CollisionContext* colCtx, u16 xpFlags, DynaCo
     while (true) {
         polyId = curNode->polyId;
         poly = &dyna->polyList[polyId];
+#if MM_4MB_CPU_OPTS
+        if (COLPOLY_VTX_CHECK_FLAGS_ANY(poly->flags_vIA, xpFlags) ||
+            (COLPOLY_VTX_CHECK_FLAGS_ANY(poly->flags_vIB, COLPOLY_VIB_FLAG_4) &&
+             (((actor != NULL) && (actor->category != ACTORCAT_PLAYER)) ||
+              ((actor == NULL) && (xpFlags != COLPOLY_IGNORE_CAMERA))))) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &dyna->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        CollisionPoly_GetNormalF(poly, &nx, &ny, &nz);
+        planeDist = Math3D_DistPlaneToPos(nx, ny, nz, poly->dist, &resultPos);
+        if (radius < fabsf(planeDist)) {
+            if (curNode->next == SS_NULL) {
+                break;
+            } else {
+                curNode = &dyna->polyNodes.tbl[curNode->next];
+                continue;
+            }
+        }
+        normalXZ = sqrtf(SQ(nx) + SQ(nz));
+#else
         CollisionPoly_GetNormalF(poly, &nx, &ny, &nz);
         normalXZ = sqrtf(SQ(nx) + SQ(nz));
 
@@ -3550,6 +3766,7 @@ s32 BgCheck_SphVsDynaWallInBgActor(CollisionContext* colCtx, u16 xpFlags, DynaCo
                 continue;
             }
         }
+#endif
 
         invNormalXZ = 1.0f / normalXZ;
         temp_f18 = fabsf(nx) * invNormalXZ;

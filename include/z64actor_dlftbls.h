@@ -3,6 +3,7 @@
 
 #include "PR/ultratypes.h"
 #include "stdint.h"
+#include "mm4mb_config.h"
 #include "segment_symbols.h"
 
 // This value is hardcoded to be the size of ovl_Arrow_Fire which currently is the biggest actor that uses the AM_FIELD.
@@ -16,7 +17,7 @@ struct ActorProfile;
 #define DEFINE_ACTOR_UNSET(enumValue) enumValue,
 
 typedef enum ActorId {
-    #include "tables/actor_table.h"
+#include "tables/actor_table.h"
     /* 0x2B2 */ ACTOR_ID_MAX // originally "ACTOR_DLF_MAX"
 } ActorId;
 
@@ -36,10 +37,12 @@ typedef struct ActorOverlay {
     /* 0x0C */ void* vramEnd;
     /* 0x10 */ void* loadedRamAddr; // original name: "allocp"
     /* 0x14 */ struct ActorProfile* profile;
+#if !(MM_4MB_MODE && !DEBUG_FEATURES && !MM_4MB_USB_LOG)
     /* 0x18 */ char* name;
+#endif
     /* 0x1C */ u16 allocType; // bit 0: don't allocate memory, use actorContext->0x250? bit 1: Always keep loaded?
-    /* 0x1E */ s8 numLoaded; // original name: "clients"
-} ActorOverlay; // size = 0x20
+    /* 0x1E */ s8 numLoaded;  // original name: "clients"
+} ActorOverlay;               // size = 0x20 (0x1C in 4MB release)
 
 void ActorOverlayTable_Init(void);
 void ActorOverlayTable_Cleanup(void);

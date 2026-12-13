@@ -804,13 +804,27 @@ void func_801496C8(PlayState* play) {
     }
 }
 
+#if MM_4MB_CPU_OPTS
+static bool sTextCharPrimValid = false;
+static u32 sTextCharPrimRgba = 0;
+
+void Message_ResetTextCharPrimCache(void) {
+    sTextCharPrimValid = false;
+}
+#else
+void Message_ResetTextCharPrimCache(void) {
+}
+#endif
+
 void Message_DrawTextChar(PlayState* play, TexturePtr texture, Gfx** gfxP) {
     MessageContext* msgCtx = &play->msgCtx;
     Gfx* gfx = *gfxP;
     s16 x = msgCtx->textPosX;
     s16 y = msgCtx->textPosY;
 
+#if !MM_4MB_CPU_OPTS
     gDPPipeSync(gfx++);
+#endif
 
     gDPLoadTextureBlock_4b(gfx++, texture, G_IM_FMT_I, 16, 16, 0, G_TX_NOMIRROR | G_TX_CLAMP,
                            G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -821,9 +835,26 @@ void Message_DrawTextChar(PlayState* play, TexturePtr texture, Gfx** gfxP) {
         gSPTextureRectangle(gfx++, (x + 1) << 2, (y + 1) << 2, (x + sCharTexSize + 1) << 2, (y + sCharTexSize + 1) << 2,
                             G_TX_RENDERTILE, 0, 0, sCharTexScale, sCharTexScale);
         gDPPipeSync(gfx++);
+#if MM_4MB_CPU_OPTS
+        sTextCharPrimValid = false;
+#endif
     }
 
+#if MM_4MB_CPU_OPTS
+    {
+        u32 curRgba = (((u32)(u8)msgCtx->textColorR) << 24) | (((u32)(u8)msgCtx->textColorG) << 16) |
+                      (((u32)(u8)msgCtx->textColorB) << 8) | (u32)(u8)msgCtx->textColorAlpha;
+
+        if (!sTextCharPrimValid || (curRgba != sTextCharPrimRgba)) {
+            gDPSetPrimColor(gfx++, 0, 0, msgCtx->textColorR, msgCtx->textColorG, msgCtx->textColorB,
+                            msgCtx->textColorAlpha);
+            sTextCharPrimRgba = curRgba;
+            sTextCharPrimValid = true;
+        }
+    }
+#else
     gDPSetPrimColor(gfx++, 0, 0, msgCtx->textColorR, msgCtx->textColorG, msgCtx->textColorB, msgCtx->textColorAlpha);
+#endif
     gSPTextureRectangle(gfx++, x << 2, y << 2, (x + sCharTexSize) << 2, (y + sCharTexSize) << 2, G_TX_RENDERTILE, 0, 0,
                         sCharTexScale, sCharTexScale);
     *gfxP = gfx++;
@@ -978,6 +1009,7 @@ void Message_DrawItemIcon(PlayState* play, Gfx** gfxP) {
     s32 index;
 
     msgCtx->unk12016 = msgCtx->unk12014;
+    Message_ResetTextCharPrimCache();
 
     if (msgCtx->msgMode == MSGMODE_TEXT_DISPLAYING) {
         Audio_PlaySfx(NA_SE_NONE);
@@ -1044,6 +1076,7 @@ void Message_DrawItemIcon(PlayState* play, Gfx** gfxP) {
                             G_TX_NOLOD);
     } else {
         msgCtx->unk12016 = msgCtx->unk12014;
+        Message_ResetTextCharPrimCache();
         gDPLoadTextureBlock(gfx++, msgCtx->textboxSegment + 0x1000, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
                             G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
                             G_TX_NOLOD);

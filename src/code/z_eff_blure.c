@@ -6,6 +6,7 @@
 #include "sys_matrix.h"
 #include "z64effect_ss.h"
 #include "global.h"
+#include "mm4mb_config.h"
 
 #include "assets/objects/gameplay_keep/gameplay_keep.h"
 
@@ -758,7 +759,13 @@ void EffectBlure_DrawSimpleVertices(GraphicsContext* gfxCtx, EffectBlure* this, 
     OPEN_DISPS(gfxCtx);
 
     sSetupHandlers[this->drawMode](gfxCtx, this, vtx);
+#if !MM_4MB_CPU_OPTS
     gDPPipeSync(POLY_XLU_DISP++);
+#else
+    if (this->drawMode != EFF_BLURE_DRAW_MODE_SIMPLE_ALT_COLORS) {
+        gDPPipeSync(POLY_XLU_DISP++);
+    }
+#endif
 
     {
         Vec3f sp1B0;
@@ -772,15 +779,35 @@ void EffectBlure_DrawSimpleVertices(GraphicsContext* gfxCtx, EffectBlure* this, 
         f32 scale;
         s32 i;
         s32 j;
+#if MM_4MB_CPU_OPTS
+        u8 prevAltAlpha = 0;
+        bool hasPrevAltAlpha = false;
+#endif
 
         j = 0;
 
         for (i = 0; i < this->numElements - 1; i++, j += 4) {
             if (this->drawMode == EFF_BLURE_DRAW_MODE_SIMPLE_ALT_COLORS) {
                 alphaRatio = (f32)this->elements[i].timer / (f32)this->elemDuration;
+#if MM_4MB_CPU_OPTS
+                {
+                    u8 primAlpha = (u8)(this->altPrimColor.a * (1.0f - alphaRatio));
+
+                    if (!hasPrevAltAlpha || (primAlpha != prevAltAlpha)) {
+                        if (hasPrevAltAlpha) {
+                            gDPPipeSync(POLY_XLU_DISP++);
+                        }
+                        gDPSetPrimColor(POLY_XLU_DISP++, 0x00, 0x80, this->altPrimColor.r, this->altPrimColor.g,
+                                        this->altPrimColor.b, primAlpha);
+                        prevAltAlpha = primAlpha;
+                        hasPrevAltAlpha = true;
+                    }
+                }
+#else
                 gDPSetPrimColor(POLY_XLU_DISP++, 0x00, 0x80, this->altPrimColor.r, this->altPrimColor.g,
                                 this->altPrimColor.b, this->altPrimColor.a * (1.0f - alphaRatio));
                 gDPPipeSync(POLY_XLU_DISP++);
+#endif
             }
 
             gSPVertex(POLY_XLU_DISP++, &vtx[j], 4, 0);

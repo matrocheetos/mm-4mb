@@ -17,6 +17,17 @@
 #undef DEFINE_ACTOR_UNSET
 
 // Actor Overlay Table definition
+#if MM_4MB_MODE && !DEBUG_FEATURES && !MM_4MB_USB_LOG
+#define DEFINE_ACTOR(name, _enumValue, allocType, _debugName)                                                          \
+    {                                                                                                                  \
+        ROM_FILE(ovl_##name), SEGMENT_START(ovl_##name), SEGMENT_END(ovl_##name), NULL, &name##_Profile, allocType, 0, \
+    },
+
+#define DEFINE_ACTOR_INTERNAL(name, _enumValue, allocType, _debugName)   \
+    {                                                                    \
+        ROM_FILE_UNSET, NULL, NULL, NULL, &name##_Profile, allocType, 0, \
+    },
+#else
 #define DEFINE_ACTOR(name, _enumValue, allocType, _debugName) \
     {                                                         \
         ROM_FILE(ovl_##name),                                 \
@@ -33,6 +44,7 @@
     {                                                                          \
         ROM_FILE_UNSET, NULL, NULL, NULL, &name##_Profile, NULL, allocType, 0, \
     },
+#endif
 
 #define DEFINE_ACTOR_UNSET(_enumValue) { 0 },
 

@@ -45,31 +45,31 @@ typedef enum TextBoxBackground {
     /* 0xE */ TEXTBOX_BG_NONE = 14,
 } TextBoxBackground;
 
-#define TEXTBOX_ENDTYPE_DEFAULT    0x00
+#define TEXTBOX_ENDTYPE_DEFAULT 0x00
 
-#define TEXTBOX_ENDTYPE_TWO_CHOICE    0x10
-#define TEXTBOX_ENDTYPE_THREE_CHOICE    0x11
-#define TEXTBOX_ENDTYPE_12    0x12
+#define TEXTBOX_ENDTYPE_TWO_CHOICE 0x10
+#define TEXTBOX_ENDTYPE_THREE_CHOICE 0x11
+#define TEXTBOX_ENDTYPE_12 0x12
 
-#define TEXTBOX_ENDTYPE_NEXT    0x20
+#define TEXTBOX_ENDTYPE_NEXT 0x20
 
-#define TEXTBOX_ENDTYPE_PERSISTENT    0x30
+#define TEXTBOX_ENDTYPE_PERSISTENT 0x30
 
-#define TEXTBOX_ENDTYPE_EVENT    0x40
-#define TEXTBOX_ENDTYPE_PAUSE_MENU    0x41
-#define TEXTBOX_ENDTYPE_EVENT2    0x42
+#define TEXTBOX_ENDTYPE_EVENT 0x40
+#define TEXTBOX_ENDTYPE_PAUSE_MENU 0x41
+#define TEXTBOX_ENDTYPE_EVENT2 0x42
 
-#define TEXTBOX_ENDTYPE_FADE_NORMAL    0x50
-#define TEXTBOX_ENDTYPE_FADE_SKIPPABLE    0x52
-#define TEXTBOX_ENDTYPE_FADE_STAGES_1    0x55
-#define TEXTBOX_ENDTYPE_FADE_STAGES_2    0x56
-#define TEXTBOX_ENDTYPE_FADE_STAGES_3    0x57
+#define TEXTBOX_ENDTYPE_FADE_NORMAL 0x50
+#define TEXTBOX_ENDTYPE_FADE_SKIPPABLE 0x52
+#define TEXTBOX_ENDTYPE_FADE_STAGES_1 0x55
+#define TEXTBOX_ENDTYPE_FADE_STAGES_2 0x56
+#define TEXTBOX_ENDTYPE_FADE_STAGES_3 0x57
 
-#define TEXTBOX_ENDTYPE_INPUT_BANK    0x60
-#define TEXTBOX_ENDTYPE_INPUT_DOGGY_RACETRACK_BET    0x61
-#define TEXTBOX_ENDTYPE_INPUT_BOMBER_CODE    0x62
-#define TEXTBOX_ENDTYPE_INPUT_LOTTERY_CODE    0x63
-#define TEXTBOX_ENDTYPE_64    0x64
+#define TEXTBOX_ENDTYPE_INPUT_BANK 0x60
+#define TEXTBOX_ENDTYPE_INPUT_DOGGY_RACETRACK_BET 0x61
+#define TEXTBOX_ENDTYPE_INPUT_BOMBER_CODE 0x62
+#define TEXTBOX_ENDTYPE_INPUT_LOTTERY_CODE 0x63
+#define TEXTBOX_ENDTYPE_64 0x64
 
 typedef enum MessageMode {
     /* 0x00 */ MSGMODE_NONE,
@@ -140,7 +140,8 @@ typedef enum MessageMode {
     /* 0x41 */ MSGMODE_TEXT_AWAIT_NEXT,
     /* 0x42 */ MSGMODE_TEXT_DONE,
     /* 0x43 */ MSGMODE_TEXT_CLOSING,
-    /* 0x44 */ MSGMODE_PAUSED, // Causes the message system to do nothing until external code sets a new message mode or calls a public function
+    /* 0x44 */ MSGMODE_PAUSED, // Causes the message system to do nothing until external code sets a new message mode or
+                               // calls a public function
     /* 0x45 */ MSGMODE_SCENE_TITLE_CARD_FADE_IN_BACKGROUND, // Scene Title Card
     /* 0x46 */ MSGMODE_SCENE_TITLE_CARD_FADE_IN_TEXT,
     /* 0x47 */ MSGMODE_SCENE_TITLE_CARD_DISPLAYING,
@@ -268,7 +269,7 @@ typedef struct MessageContext {
     /* 0x12070 */ s32 secondChoicePrice;
     /* 0x12074 */ s32 unk12074;
     /* 0x12078 */ s32 rupeesSelected; // Used for bank and doggy racetrack bet
-    /* 0x1207C */ s32 rupeesTotal; // Used for bank and doggy racetrack bet
+    /* 0x1207C */ s32 rupeesTotal;    // Used for bank and doggy racetrack bet
     /* 0x12080 */ struct MessageTableEntry* messageTable;
     /* 0x12084 */ struct MessageTableEntry* messageTableNES;
 #if MM_VERSION >= N64_US
@@ -312,6 +313,7 @@ typedef struct MessageContext {
 bool Message_ShouldAdvance(struct PlayState* play);
 void Message_CloseTextbox(struct PlayState* play);
 void Message_DrawTextChar(struct PlayState* play, TexturePtr texture, Gfx** gfxP);
+void Message_ResetTextCharPrimCache(void);
 void Message_DrawItemIcon(struct PlayState* play, Gfx** gfxP);
 void Message_HandleOcarina(struct PlayState* play);
 void Message_LoadItemIcon(struct PlayState* play, u16 itemId, s16 arg2);

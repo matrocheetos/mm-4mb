@@ -2,6 +2,8 @@
 
 #include "gfx.h"
 #include "macros.h"
+#include "mm4mb_config.h"
+#include "sys_matrix.h"
 #include "z64math.h"
 
 MtxF sMtxFClear = { {
@@ -17,6 +19,9 @@ MtxF sMtxFClear = { {
  *
  * \f[ [\texttt{xyzDest}, \texttt{wDest}] = [\texttt{src}, 1] \cdot [mf] \f]
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 void SkinMatrix_Vec3fMtxFMultXYZW(MtxF* mf, Vec3f* src, Vec3f* xyzDest, f32* wDest) {
     xyzDest->x = mf->xw + ((src->x * mf->xx) + (src->y * mf->xy) + (src->z * mf->xz));
     xyzDest->y = mf->yw + ((src->x * mf->yx) + (src->y * mf->yy) + (src->z * mf->yz));
@@ -29,6 +34,9 @@ void SkinMatrix_Vec3fMtxFMultXYZW(MtxF* mf, Vec3f* src, Vec3f* xyzDest, f32* wDe
  *
  * \f[ [\texttt{dest}, -] = [\texttt{src}, 1] \cdot [mf] \f]
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 void SkinMatrix_Vec3fMtxFMultXYZ(MtxF* mf, Vec3f* src, Vec3f* dest) {
     f32 mx = mf->xx;
     f32 my = mf->xy;
@@ -54,6 +62,9 @@ void SkinMatrix_Vec3fMtxFMultXYZ(MtxF* mf, Vec3f* src, Vec3f* dest) {
  * Matrix multiplication, dest = mfA * mfB.
  * mfA and dest should not be the same matrix.
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 void SkinMatrix_MtxFMtxFMult(MtxF* mfB, MtxF* mfA, MtxF* dest) {
     f32 rx;
     f32 ry;
@@ -510,6 +521,9 @@ void SkinMatrix_Vec3sToVec3f(Vec3s* src, Vec3f* dest) {
 }
 
 void SkinMatrix_MtxFToMtx(MtxF* src, Mtx* dest) {
+#if MM_4MB_CPU_OPTS
+    Matrix_MtxFToMtx(src, dest);
+#else
     s32 temp;
     u16* m1 = (u16*)&dest->m[0][0];
     u16* m2 = (u16*)&dest->m[2][0];
@@ -577,6 +591,7 @@ void SkinMatrix_MtxFToMtx(MtxF* src, Mtx* dest) {
     temp = src->ww * 0x10000;
     m1[15] = (temp >> 0x10);
     m2[15] = temp & 0xFFFF;
+#endif
 }
 
 Mtx* SkinMatrix_MtxFToNewMtx(GraphicsContext* gfxCtx, MtxF* src) {

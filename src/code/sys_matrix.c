@@ -42,6 +42,7 @@
 
 #include "gfx.h"
 #include "macros.h"
+#include "mm4mb_config.h"
 #include "z64game.h"
 #include "z64skin_matrix.h"
 
@@ -1156,6 +1157,9 @@ void Matrix_SetTranslateRotateYXZ(f32 x, f32 y, f32 z, Vec3s* rot) {
  *
  * @remark original name: "_MtxF_to_Mtx"
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 Mtx* Matrix_MtxFToMtx(MtxF* src, Mtx* dest) {
     s32 temp;
     u16* intPart = (u16*)&dest->m[0][0];
@@ -1424,6 +1428,9 @@ void Matrix_MultVec3fXZ(Vec3f* src, Vec3f* dest) {
  *
  * @remark original name: "Matrix_copy_MtxF"
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 void Matrix_MtxFCopy(MtxF* dest, MtxF* src) {
     f32 fv0;
     f32 fv1;

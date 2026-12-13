@@ -5,6 +5,7 @@
 #include "PR/gu.h"
 
 #include "macros.h"
+#include "mm4mb_config.h"
 
 #pragma increment_block_number "n64-us:122"
 
@@ -2165,7 +2166,39 @@ s32 Math3D_SphVsSphOverlap(Sphere16* sphereA, Sphere16* sphereB, f32* overlapSiz
  */
 s32 Math3D_SphVsSphOverlapCenterDist(Sphere16* sphereA, Sphere16* sphereB, f32* overlapSize, f32* centerDist) {
     Vec3f diff;
+#if MM_4MB_CPU_OPTS
+    s32 maxDist = (s32)sphereA->radius + (s32)sphereB->radius;
+    s32 dx = (s32)sphereA->center.x - (s32)sphereB->center.x;
+    s32 dy = (s32)sphereA->center.y - (s32)sphereB->center.y;
+    s32 dz = (s32)sphereA->center.z - (s32)sphereB->center.z;
+    f32 distSq;
+    f32 rSum;
 
+    if ((dx > maxDist) || (dx < -maxDist) || (dy > maxDist) || (dy < -maxDist) || (dz > maxDist) || (dz < -maxDist)) {
+        *overlapSize = 0.0f;
+        return false;
+    }
+
+    diff.x = (f32)dx;
+    diff.y = (f32)dy;
+    diff.z = (f32)dz;
+    distSq = SQ(diff.x) + SQ(diff.y) + SQ(diff.z);
+    rSum = (f32)maxDist;
+
+    if (distSq >= SQ(rSum)) {
+        *overlapSize = 0.0f;
+        return false;
+    }
+
+    *centerDist = sqrtf(distSq);
+    *overlapSize = rSum - *centerDist;
+    if (*overlapSize > 0.008f) {
+        return true;
+    }
+
+    *overlapSize = 0.0f;
+    return false;
+#else
     diff.x = (f32)sphereA->center.x - (f32)sphereB->center.x;
     diff.y = (f32)sphereA->center.y - (f32)sphereB->center.y;
     diff.z = (f32)sphereA->center.z - (f32)sphereB->center.z;
@@ -2179,6 +2212,7 @@ s32 Math3D_SphVsSphOverlapCenterDist(Sphere16* sphereA, Sphere16* sphereB, f32* 
 
     *overlapSize = 0.0f;
     return false;
+#endif
 }
 
 /**
@@ -2195,6 +2229,57 @@ s32 Math3D_SphVsCylOverlap(Sphere16* sph, Cylinder16* cyl, f32* overlapSize) {
  * xz overlap to `overlapSize`
  */
 s32 Math3D_SphVsCylOverlapCenterDist(Sphere16* sph, Cylinder16* cyl, f32* overlapSize, f32* centerDist) {
+#if MM_4MB_CPU_OPTS
+    s32 combinedRadiusInt;
+    s32 dx;
+    s32 dz;
+    s32 cylBottom;
+    s32 cylTop;
+    s32 sphBottom;
+    s32 sphTop;
+    f32 x;
+    f32 z;
+    f32 combinedRadius;
+    f32 distSq;
+    f32 bound;
+
+    if ((sph->radius <= 0) || (cyl->radius <= 0)) {
+        return false;
+    }
+
+    cylBottom = (s32)cyl->pos.y + (s32)cyl->yShift;
+    cylTop = cylBottom + (s32)cyl->height;
+    sphBottom = (s32)sph->center.y - (s32)sph->radius;
+    sphTop = (s32)sph->center.y + (s32)sph->radius;
+    if ((sphTop < cylBottom) || (sphBottom > cylTop)) {
+        return false;
+    }
+
+    combinedRadiusInt = (s32)sph->radius + (s32)cyl->radius;
+    dx = (s32)sph->center.x - (s32)cyl->pos.x;
+    dz = (s32)sph->center.z - (s32)cyl->pos.z;
+    if ((dx > combinedRadiusInt) || (dx < -combinedRadiusInt) || (dz > combinedRadiusInt) ||
+        (dz < -combinedRadiusInt)) {
+        return false;
+    }
+
+    x = (f32)dx;
+    z = (f32)dz;
+    distSq = SQ(x) + SQ(z);
+    combinedRadius = (f32)combinedRadiusInt;
+    bound = combinedRadius + 1.0f;
+    if (distSq > SQ(bound)) {
+        return false;
+    }
+
+    *centerDist = sqrtf(distSq);
+    if (combinedRadius < *centerDist) {
+        return false;
+    }
+
+    *overlapSize = combinedRadius - *centerDist;
+    return true;
+#else
     static Cylinderf sCylf;
     static Spheref sSphf;
     f32 x;
@@ -2235,6 +2320,7 @@ s32 Math3D_SphVsCylOverlapCenterDist(Sphere16* sph, Cylinder16* cyl, f32* overla
         return true;
     }
     return false;
+#endif
 }
 
 /**
@@ -2251,6 +2337,49 @@ s32 Math3D_CylVsCylOverlap(Cylinder16* ca, Cylinder16* cb, f32* overlapSize) {
  * xz overlap to `overlapSize`
  */
 s32 Math3D_CylVsCylOverlapCenterDist(Cylinder16* ca, Cylinder16* cb, f32* overlapSize, f32* centerDist) {
+#if MM_4MB_CPU_OPTS
+    s32 caBottom = (s32)ca->pos.y + (s32)ca->yShift;
+    s32 caTop = caBottom + (s32)ca->height;
+    s32 cbBottom = (s32)cb->pos.y + (s32)cb->yShift;
+    s32 cbTop = cbBottom + (s32)cb->height;
+    s32 combinedRadiusInt;
+    s32 dx;
+    s32 dz;
+    f32 x;
+    f32 z;
+    f32 combinedRadius;
+    f32 distSq;
+    f32 bound;
+
+    if ((caTop < cbBottom) || (cbTop < caBottom)) {
+        return false;
+    }
+
+    combinedRadiusInt = (s32)ca->radius + (s32)cb->radius;
+    dx = (s32)ca->pos.x - (s32)cb->pos.x;
+    dz = (s32)ca->pos.z - (s32)cb->pos.z;
+    if ((combinedRadiusInt < 0) || (dx > combinedRadiusInt) || (dx < -combinedRadiusInt) || (dz > combinedRadiusInt) ||
+        (dz < -combinedRadiusInt)) {
+        return false;
+    }
+
+    x = (f32)dx;
+    z = (f32)dz;
+    distSq = SQ(x) + SQ(z);
+    combinedRadius = (f32)combinedRadiusInt;
+    bound = combinedRadius + 1.0f;
+    if (distSq > SQ(bound)) {
+        return false;
+    }
+
+    *centerDist = sqrtf(distSq);
+    if (combinedRadius < *centerDist) {
+        return false;
+    }
+
+    *overlapSize = combinedRadius - *centerDist;
+    return true;
+#else
     static Cylinderf sCaf;
     static Cylinderf sCbf;
 
@@ -2279,6 +2408,7 @@ s32 Math3D_CylVsCylOverlapCenterDist(Cylinder16* ca, Cylinder16* cb, f32* overla
 
     *overlapSize = sCaf.radius + sCbf.radius - *centerDist;
     return true;
+#endif
 }
 
 /*

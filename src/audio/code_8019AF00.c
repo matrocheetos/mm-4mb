@@ -3753,7 +3753,7 @@ f32 AudioSfx_ComputeFreqScale(u8 bankId, u8 entryIndex) {
     }
 
     if ((applyRandScaling == true) && !(entry->sfxParams & SFX_PARAM_RAND_FREQ_SCALE)) {
-        freq *= 1.0293 - ((gAudioCtx.audioRandom & 0xF) / 144.0f);
+        freq *= 1.0293f - ((gAudioCtx.audioRandom & 0xF) / 144.0f);
     }
 
     dist = entry->dist;
@@ -4213,7 +4213,7 @@ void Audio_PlaySfx_AtPosForMetalEffectsWithSyncedFreqAndVolume(Vec3f* pos, u16 s
             }
 
             if (metalSfxId != NA_SE_NONE) {
-                sSfxSyncedVolumeForMetalEffects = (sp2C * 0.7) + 0.3;
+                sSfxSyncedVolumeForMetalEffects = (sp2C * 0.7f) + 0.3f;
                 AudioSfx_PlaySfx(metalSfxId, pos, 4, &sSfxSyncedFreq, &sSfxSyncedVolumeForMetalEffects,
                                  &gSfxDefaultReverb);
             }
@@ -6309,7 +6309,7 @@ u32 Audio_SetAmbienceRandomBend(u8 seqScriptValIn, SequenceChannel* channel) {
         gAudioCtx.seqPlayers[SEQ_PLAYER_AMBIENCE].bend = 1.0f;
     } else {
         seqScriptValOut = AudioThread_NextRandom();
-        gAudioCtx.seqPlayers[SEQ_PLAYER_AMBIENCE].bend = 1.0293 - ((gAudioCtx.audioRandom & 0xF) / 144.0f);
+        gAudioCtx.seqPlayers[SEQ_PLAYER_AMBIENCE].bend = 1.0293f - ((gAudioCtx.audioRandom & 0xF) / 144.0f);
 
         return seqScriptValOut;
     }

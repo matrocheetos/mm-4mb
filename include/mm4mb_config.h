@@ -13,7 +13,7 @@
 #define MM_4MB_OOT_PAUSE_BG 1
 #define MM_4MB_MEM_HUD 1
 #define MM_4MB_SINGLE_ROOM_LOAD 0
-#define MM_4MB_CPU_OPTS 0
+#define MM_4MB_CPU_OPTS 1
 #define MM_4MB_USB_LOG 0
 #else
 #define MM_4MB_DISABLE_HIRES 0
@@ -23,7 +23,7 @@
 #define MM_4MB_OOT_PAUSE_BG 0
 #define MM_4MB_MEM_HUD 0
 #define MM_4MB_SINGLE_ROOM_LOAD 0
-#define MM_4MB_CPU_OPTS 0
+#define MM_4MB_CPU_OPTS 1
 #define MM_4MB_USB_LOG 0
 #endif
 

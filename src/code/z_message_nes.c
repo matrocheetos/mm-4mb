@@ -514,6 +514,7 @@ void Message_DrawTextNES(PlayState* play, Gfx** gfxP, u16 textDrawPos) {
 
     msgCtx->textPosX = msgCtx->lineIndent[0] + msgCtx->textPosXTarget;
     msgCtx->textPosY = msgCtx->textPosYTarget;
+    Message_ResetTextCharPrimCache();
 
     lineNum = 0;
     if (!msgCtx->textIsCredits) {
@@ -780,6 +781,7 @@ void Message_DrawTextNES(PlayState* play, Gfx** gfxP, u16 textDrawPos) {
 
             case MESSAGE_BACKGROUND:
                 msgCtx->textPosX = 45;
+                Message_ResetTextCharPrimCache();
 
                 if (msgCtx->msgMode == MSGMODE_TEXT_DISPLAYING) {
                     Audio_PlaySfx(NA_SE_NONE);

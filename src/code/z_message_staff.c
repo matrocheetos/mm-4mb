@@ -49,6 +49,7 @@ void Message_DrawTextCredits(PlayState* play, Gfx** gfxP) {
     Gfx* gfx = *gfxP;
 
     msgCtx->textPosX = msgCtx->textPosXTarget;
+    Message_ResetTextCharPrimCache();
 
     if (!msgCtx->textIsCredits) {
         msgCtx->textPosY = msgCtx->textPosYTarget;
@@ -70,6 +71,7 @@ void Message_DrawTextCredits(PlayState* play, Gfx** gfxP) {
         switch (character) {
             case MESSAGE_NEWLINE:
                 msgCtx->textPosX = msgCtx->textPosXTarget;
+                Message_ResetTextCharPrimCache();
                 if ((msgCtx->choiceNum == 1) || (msgCtx->choiceNum == 3)) {
                     msgCtx->textPosX += 32;
                 }

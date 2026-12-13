@@ -16,7 +16,7 @@
 #define MM_4MB_VISFBUF_ZBUF 1
 #define MM_4MB_MEM_HUD 1
 #define MM_4MB_DEMAND_OBJECTS 1
-#define MM_4MB_SINGLE_ROOM_LOAD 0
+#define MM_4MB_SINGLE_ROOM_LOAD 1
 #define MM_4MB_CPU_OPTS 1
 #define MM_4MB_USB_LOG 0
 #else

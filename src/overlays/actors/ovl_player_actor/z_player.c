@@ -6843,7 +6843,13 @@ s32 Player_ActionHandler_1(Player* this, PlayState* play) {
                                      .room;
 
                     if ((roomNum >= 0) && (roomNum != play->roomCtx.curRoom.num)) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+                        if (play->roomCtx.unk79 == 0) {
+                            Room_RequestNewRoom(play, &play->roomCtx, roomNum);
+                        }
+#else
                         Room_RequestNewRoom(play, &play->roomCtx, roomNum);
+#endif
                     }
                 }
             }
@@ -15880,7 +15886,28 @@ void Player_Action_36(Player* this, PlayState* play) {
             func_80839E74(this, play);
 
             if ((this->actor.category == ACTORCAT_PLAYER) && !framedDoor) {
-                if (play->roomCtx.prevRoom.num >= 0) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+                if (play->roomCtx.unk79 != 0) {
+                    Actor* door = this->doorActor;
+
+                    if ((door != NULL) && (door->category == ACTORCAT_DOOR)) {
+                        s8 roomNum = play->transitionActors.list[DOOR_GET_TRANSITION_ID(door)]
+                                         .sides[(this->doorDirection > 0) ? 0 : 1]
+                                         .room;
+
+                        if ((roomNum >= 0) && (roomNum != play->roomCtx.curRoom.num)) {
+                            Actor* link;
+
+                            door->room = roomNum;
+                            if (((link = door->child) != NULL) || ((link = door->parent) != NULL)) {
+                                link->room = roomNum;
+                            }
+                            Room_RequestNewRoom(play, &play->roomCtx, roomNum);
+                        }
+                    }
+                } else
+#endif
+                    if (play->roomCtx.prevRoom.num >= 0) {
                     Room_FinishRoomChange(play, &play->roomCtx);
                 }
 

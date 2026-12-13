@@ -179,7 +179,35 @@ void EnHoll_VisibleIdle(EnHoll* this, PlayState* play) {
             (playerDistFromCentralPlane < sActivationPlaneDistance)) {
             u32 enHollId = EN_HOLL_GET_ID(&this->actor);
 
-            if (sLoadingPlaneDistance < playerDistFromCentralPlane) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+            if (play->roomCtx.unk79 != 0) {
+                s32 unclampedAlpha = EN_HOLL_SCALE_ALPHA(playerDistFromCentralPlane);
+
+                this->alpha = CLAMP(unclampedAlpha, 0, 255);
+                if (this->type == EN_HOLL_TYPE_SCENE_CHANGER) {
+                    if (playerDistFromCentralPlane <= sLoadingPlaneDistance) {
+                        play->nextEntrance = play->setupExitList[EN_HOLL_GET_EXIT_LIST_INDEX(&this->actor)];
+                        gSaveContext.retainWeatherMode = true;
+                        Scene_SetExitFade(play);
+                        play->transitionTrigger = TRANS_TRIGGER_START;
+                        play->unk_1878C(play);
+                    }
+                } else {
+                    s8 sideRoom = play->transitionActors.list[enHollId].sides[this->playerSide].room;
+
+                    if ((sideRoom >= 0) && (sideRoom != play->roomCtx.curRoom.num) && (play->roomCtx.status == 0)) {
+                        this->actor.room = sideRoom;
+                        if (Room_RequestNewRoom(play, &play->roomCtx, sideRoom)) {
+                            if (this == sInstancePlayingSound) {
+                                sInstancePlayingSound = NULL;
+                            }
+                            this->actionFunc = EnHoll_RoomTransitionIdle;
+                        }
+                    }
+                }
+            } else
+#endif
+                if (sLoadingPlaneDistance < playerDistFromCentralPlane) {
                 if ((play->roomCtx.prevRoom.num >= 0) && (play->roomCtx.status == 0)) {
                     this->actor.room = play->transitionActors.list[enHollId].sides[this->playerSide].room;
                     if (play->roomCtx.prevRoom.num == this->actor.room) {
@@ -297,7 +325,13 @@ void EnHoll_VerticalIdle(EnHoll* this, PlayState* play) {
 
 void EnHoll_RoomTransitionIdle(EnHoll* this, PlayState* play) {
     if (play->roomCtx.status == 0) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+        if (play->roomCtx.unk79 == 0) {
+            Room_FinishRoomChange(play, &play->roomCtx);
+        }
+#else
         Room_FinishRoomChange(play, &play->roomCtx);
+#endif
         if (play->bgCoverAlpha == 0) {
             this->bgCoverAlphaActive = false;
         }

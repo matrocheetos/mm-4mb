@@ -561,6 +561,22 @@ void func_808A1884(DoorShutter* this, PlayState* play) {
                 .sides[(sp44.z < 0.0f) ? 0 : 1]
                 .room;
 
+#if MM_4MB_SINGLE_ROOM_LOAD
+        if (play->roomCtx.unk79 != 0) {
+            if (this->slidingDoor.dyna.actor.room != play->roomCtx.curRoom.num) {
+                Room_RequestNewRoom(play, &play->roomCtx, this->slidingDoor.dyna.actor.room);
+            }
+        } else {
+            if (room != this->slidingDoor.dyna.actor.room) {
+                Room temp = play->roomCtx.curRoom;
+
+                play->roomCtx.curRoom = play->roomCtx.prevRoom;
+                play->roomCtx.prevRoom = temp;
+                play->roomCtx.activeBufPage ^= 1;
+            }
+            Room_FinishRoomChange(play, &play->roomCtx);
+        }
+#else
         if (room != this->slidingDoor.dyna.actor.room) {
             Room temp = play->roomCtx.curRoom;
 
@@ -569,6 +585,7 @@ void func_808A1884(DoorShutter* this, PlayState* play) {
             play->roomCtx.activeBufPage ^= 1;
         }
         Room_FinishRoomChange(play, &play->roomCtx);
+#endif
     }
 
     this->slidingDoor.unk_15C = 0;

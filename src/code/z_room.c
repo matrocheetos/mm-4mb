@@ -470,6 +470,25 @@ void Room_DrawImage(PlayState* play, Room* room, u32 flags) {
     }
 }
 
+#if MM_4MB_SINGLE_ROOM_LOAD
+static u8 sSingleRoomFadeAlpha = 0;
+static s8 sSingleRoomNeedFinish = false;
+
+u8 Room_GetSingleRoomFadeAlpha(void) {
+    return sSingleRoomFadeAlpha;
+}
+
+void Room_StepSingleRoomFade(PlayState* play) {
+    if ((sSingleRoomFadeAlpha > 0) && (play->roomCtx.status == 0)) {
+        if (sSingleRoomFadeAlpha <= 64) {
+            sSingleRoomFadeAlpha = 0;
+        } else {
+            sSingleRoomFadeAlpha -= 64;
+        }
+    }
+}
+#endif
+
 void Room_Init(PlayState* play, RoomContext* roomCtx) {
     s32 i;
 
@@ -477,6 +496,10 @@ void Room_Init(PlayState* play, RoomContext* roomCtx) {
     roomCtx->curRoom.segment = NULL;
     roomCtx->unk78 = 1;
     roomCtx->unk79 = 0;
+#if MM_4MB_SINGLE_ROOM_LOAD
+    sSingleRoomFadeAlpha = 0;
+    sSingleRoomNeedFinish = false;
+#endif
     for (i = 0; i < ARRAY_COUNT(roomCtx->unk7A); i++) {
         roomCtx->unk7A[i] = 0;
     }
@@ -513,6 +536,9 @@ size_t Room_SetupFirstRoom(PlayState* play, RoomContext* roomCtx) {
     if ((u32)play->transitionActors.count != 0) {
         RomFile* roomList = play->roomList.romFiles;
         TransitionActorEntry* transitionActor = &play->transitionActors.list[0];
+#if MM_4MB_SINGLE_ROOM_LOAD
+        size_t dualRoomSize = roomBufferSize;
+#endif
 
         for (j = 0; j < play->transitionActors.count; j++) {
             frontRoom = transitionActor->sides[0].room;
@@ -521,9 +547,19 @@ size_t Room_SetupFirstRoom(PlayState* play, RoomContext* roomCtx) {
             backRoomSize = (backRoom < 0) ? 0 : roomList[backRoom].vromEnd - roomList[backRoom].vromStart;
             cumulRoomSize = (frontRoom != backRoom) ? frontRoomSize + backRoomSize : frontRoomSize;
 
+#if MM_4MB_SINGLE_ROOM_LOAD
+            dualRoomSize = MAX(cumulRoomSize, dualRoomSize);
+#else
             roomBufferSize = MAX(cumulRoomSize, roomBufferSize);
+#endif
             transitionActor++;
         }
+
+#if MM_4MB_SINGLE_ROOM_LOAD
+        if (dualRoomSize > roomBufferSize) {
+            roomCtx->unk79 = 1;
+        }
+#endif
     }
 
     roomCtx->bufPtrs[0] = THA_AllocTailAlign16(&play->state.tha, roomBufferSize);
@@ -578,6 +614,39 @@ s32 Room_RequestNewRoom(PlayState* play, RoomContext* roomCtx, s32 index) {
     if (roomCtx->status == 0) {
         size_t size;
 
+#if MM_4MB_SINGLE_ROOM_LOAD
+        if (roomCtx->unk79 != 0) {
+            if (index == roomCtx->curRoom.num) {
+                return false;
+            }
+
+            roomCtx->activeBufPage = 0;
+            roomCtx->prevRoom = roomCtx->curRoom;
+            roomCtx->curRoom.num = index;
+            roomCtx->curRoom.segment = NULL;
+
+            if (roomCtx->prevRoom.segment != NULL) {
+                // Defer buffer overwrite until Room_ProcessRoomRequest runs outside Actor_UpdateAll
+                roomCtx->status = 2;
+                sSingleRoomNeedFinish = true;
+                sSingleRoomFadeAlpha = 255;
+                return true;
+            }
+
+            roomCtx->status = 1;
+            sSingleRoomNeedFinish = false;
+
+            size = play->roomList.romFiles[index].vromEnd - play->roomList.romFiles[index].vromStart;
+            roomCtx->roomRequestAddr = (void*)ALIGN16((uintptr_t)roomCtx->bufPtrs[0]);
+
+            osCreateMesgQueue(&roomCtx->loadQueue, roomCtx->loadMsg, ARRAY_COUNT(roomCtx->loadMsg));
+            DmaMgr_RequestAsync(&roomCtx->dmaRequest, roomCtx->roomRequestAddr,
+                                play->roomList.romFiles[index].vromStart, size, 0, &roomCtx->loadQueue, NULL);
+
+            return true;
+        }
+#endif
+
         roomCtx->prevRoom = roomCtx->curRoom;
         roomCtx->curRoom.num = index;
         roomCtx->curRoom.segment = NULL;
@@ -605,6 +674,31 @@ s32 Room_RequestNewRoom(PlayState* play, RoomContext* roomCtx, s32 index) {
  * @returns bool false if a dma transfer is in progress.
  */
 s32 Room_ProcessRoomRequest(PlayState* play, RoomContext* roomCtx) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+    if (roomCtx->status == 2) {
+        size_t size;
+
+        Sched_FlushTaskQueue();
+        roomCtx->prevRoom.num = -1;
+        roomCtx->prevRoom.segment = NULL;
+        func_800BA798(play, &play->actorCtx);
+#if MM_4MB_DEMAND_OBJECTS
+        Object_PruneRoomObjects(play);
+#endif
+
+        size = play->roomList.romFiles[roomCtx->curRoom.num].vromEnd -
+               play->roomList.romFiles[roomCtx->curRoom.num].vromStart;
+        roomCtx->activeBufPage = 0;
+        roomCtx->roomRequestAddr = (void*)ALIGN16((uintptr_t)roomCtx->bufPtrs[0]);
+        roomCtx->status = 1;
+
+        osCreateMesgQueue(&roomCtx->loadQueue, roomCtx->loadMsg, ARRAY_COUNT(roomCtx->loadMsg));
+        DmaMgr_RequestAsync(&roomCtx->dmaRequest, roomCtx->roomRequestAddr,
+                            play->roomList.romFiles[roomCtx->curRoom.num].vromStart, size, 0, &roomCtx->loadQueue,
+                            NULL);
+    }
+#endif
+
     if (roomCtx->status == 1) {
         if (osRecvMesg(&roomCtx->loadQueue, NULL, OS_MESG_NOBLOCK) == 0) {
             roomCtx->status = 0;
@@ -624,6 +718,12 @@ s32 Room_ProcessRoomRequest(PlayState* play, RoomContext* roomCtx) {
             if (Environment_GetStormState(play) == STORM_STATE_OFF) {
                 Environment_StopStormNatureAmbience(play);
             }
+#if MM_4MB_SINGLE_ROOM_LOAD
+            if (sSingleRoomNeedFinish) {
+                sSingleRoomNeedFinish = false;
+                Room_FinishRoomChange(play, roomCtx);
+            }
+#endif
         } else {
             return false;
         }
@@ -654,6 +754,9 @@ void Room_Draw(PlayState* play, Room* room, u32 flags) {
  * an actor like ACTOR_EN_HOLL to seamlessly swap the two rooms as the player moves between them.
  */
 void Room_FinishRoomChange(PlayState* play, RoomContext* roomCtx) {
+#if MM_4MB_SINGLE_ROOM_LOAD
+    sSingleRoomNeedFinish = false;
+#endif
     // Delete the previous room
     roomCtx->prevRoom.num = -1;
     roomCtx->prevRoom.segment = NULL;

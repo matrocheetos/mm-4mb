@@ -1045,6 +1045,9 @@ void Play_UpdateMain(PlayState* this) {
                     }
                 } else {
                     Room_ProcessRoomRequest(this, &this->roomCtx);
+#if MM_4MB_SINGLE_ROOM_LOAD
+                    Room_StepSingleRoomFade(this);
+#endif
                     CollisionCheck_AT(this, &this->colChkCtx);
                     CollisionCheck_OC(this, &this->colChkCtx);
                     CollisionCheck_Damage(this, &this->colChkCtx);
@@ -1409,6 +1412,15 @@ void Play_DrawMain(PlayState* this) {
                     Environment_FillScreen(gfxCtx, R_PLAY_FILL_SCREEN_R, R_PLAY_FILL_SCREEN_G, R_PLAY_FILL_SCREEN_B,
                                            R_PLAY_FILL_SCREEN_ALPHA, FILL_SCREEN_OPA | FILL_SCREEN_XLU);
                 }
+#if MM_4MB_SINGLE_ROOM_LOAD
+                {
+                    u8 singleRoomFadeAlpha = Room_GetSingleRoomFadeAlpha();
+
+                    if (singleRoomFadeAlpha > 0) {
+                        Environment_FillScreen(gfxCtx, 0, 0, 0, singleRoomFadeAlpha, FILL_SCREEN_OPA | FILL_SCREEN_XLU);
+                    }
+                }
+#endif
 
                 switch (this->envCtx.fillScreen) {
                     case 1:

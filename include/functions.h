@@ -3,9 +3,12 @@
 
 #include "z64.h"
 
-// Ideally these two prototypes would be in z64actor.h, but they use PlayerItemAction which would require including z64player.h there.
-s32 Actor_OfferTalkExchange(Actor* actor, struct PlayState* play, f32 xzRange, f32 yRange, PlayerItemAction exchangeItemAction);
-s32 Actor_OfferTalkExchangeEquiCylinder(Actor* actor, struct PlayState* play, f32 radius, PlayerItemAction exchangeItemAction);
+// Ideally these two prototypes would be in z64actor.h, but they use PlayerItemAction which would require including
+// z64player.h there.
+s32 Actor_OfferTalkExchange(Actor* actor, struct PlayState* play, f32 xzRange, f32 yRange,
+                            PlayerItemAction exchangeItemAction);
+s32 Actor_OfferTalkExchangeEquiCylinder(Actor* actor, struct PlayState* play, f32 radius,
+                                        PlayerItemAction exchangeItemAction);
 
 void Room_Noop(PlayState* play, Room* room, Input* input, s32 arg3);
 void Room_Init(PlayState* play, RoomContext* roomCtx);
@@ -15,6 +18,10 @@ s32 Room_ProcessRoomRequest(PlayState* play, RoomContext* roomCtx);
 void Room_Draw(PlayState* play, Room* room, u32 flags);
 
 void Room_FinishRoomChange(PlayState* play, RoomContext* roomCtx);
+#if MM_4MB_SINGLE_ROOM_LOAD
+u8 Room_GetSingleRoomFadeAlpha(void);
+void Room_StepSingleRoomFade(PlayState* play);
+#endif
 
 AudioTask* AudioThread_Update(void);
 void AudioThread_QueueCmdF32(u32 opArgs, f32 data);

@@ -1,6 +1,7 @@
 #include "z64actor_dlftbls.h"
 
 #include "fault.h"
+#include "mm4mb_config.h"
 
 // Segment and Profile declarations (also used in the table below)
 #define DEFINE_ACTOR(name, _enumValue, _allocType, _debugName) \
@@ -45,9 +46,12 @@ ActorOverlay gActorOverlayTable[] = {
 
 ActorId gMaxActorId = 0;
 
+#if !MM_4MB_MODE
 FaultClient sActorOverlayTableFaultClient;
+#endif
 FaultAddrConvClient sActorOverlayTableFaultAddrConvClient;
 
+#if !MM_4MB_MODE
 void ActorOverlayTable_FaultClient(void* arg0, void* arg1) {
     ActorOverlay* overlayEntry;
     u32 overlaySize;
@@ -66,6 +70,7 @@ void ActorOverlayTable_FaultClient(void* arg0, void* arg1) {
         }
     }
 }
+#endif
 
 uintptr_t ActorOverlayTable_FaultAddrConv(uintptr_t address, void* param) {
     uintptr_t addr = address;
@@ -92,12 +97,16 @@ uintptr_t ActorOverlayTable_FaultAddrConv(uintptr_t address, void* param) {
 
 void ActorOverlayTable_Init(void) {
     gMaxActorId = ACTOR_ID_MAX;
+#if !MM_4MB_MODE
     Fault_AddClient(&sActorOverlayTableFaultClient, ActorOverlayTable_FaultClient, NULL, NULL);
+#endif
     Fault_AddAddrConvClient(&sActorOverlayTableFaultAddrConvClient, ActorOverlayTable_FaultAddrConv, NULL);
 }
 
 void ActorOverlayTable_Cleanup(void) {
+#if !MM_4MB_MODE
     Fault_RemoveClient(&sActorOverlayTableFaultClient);
+#endif
     Fault_RemoveAddrConvClient(&sActorOverlayTableFaultAddrConvClient);
     gMaxActorId = 0;
 }

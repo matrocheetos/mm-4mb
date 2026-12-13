@@ -232,7 +232,7 @@ ifeq ($(COMPILER),gcc)
   C_DEFINES        := $(COMMON_DEFINES) -D_LANGUAGE_C
   ENDIAN           :=
 
-  OPTFLAGS         := -Oz -fipa-icf -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math
+  OPTFLAGS         := -Oz -fipa-icf -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
   MIPS_VERSION     := -mips3
 else
   CFLAGS           += -G 0 -non_shared -Xcpluscomm -nostdinc -Wab,-r4300_mul
@@ -496,11 +496,12 @@ $(BUILD_DIR)/assets/%.o: CFLAGS += -fno-zero-initialized-in-bss -fno-toplevel-re
 $(BUILD_DIR)/src/%.o: CFLAGS += -fexec-charset=euc-jp
 $(BUILD_DIR)/src/libultra/libc/ll.o: OPTFLAGS := -Ofast
 $(BUILD_DIR)/src/overlays/%.o: CFLAGS += -fno-merge-constants -mno-explicit-relocs -mno-split-addresses
-$(BUILD_DIR)/src/boot/%.o: CFLAGS += -ffunction-sections -fdata-sections
-$(BUILD_DIR)/src/code/%.o: CFLAGS += -ffunction-sections -fdata-sections
-$(BUILD_DIR)/src/audio/%.o: CFLAGS += -ffunction-sections -fdata-sections
-$(BUILD_DIR)/src/libultra/%.o: CFLAGS += -ffunction-sections -fdata-sections
-$(BUILD_DIR)/src/gcc_fix/%.o: CFLAGS += -ffunction-sections -fdata-sections
+$(BUILD_DIR)/src/boot/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
+$(BUILD_DIR)/src/code/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
+$(BUILD_DIR)/src/audio/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
+$(BUILD_DIR)/src/libultra/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
+$(BUILD_DIR)/src/gcc_fix/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
+$(BUILD_DIR)/src/boot/yaz0.o: OPTFLAGS := -O2 -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
 
 # Temporary: Hardcoded pointers in assets (specifically object_dmask and object_osn)
 $(BUILD_DIR)/assets/%.o: WARNINGS += -Wno-error=int-conversion

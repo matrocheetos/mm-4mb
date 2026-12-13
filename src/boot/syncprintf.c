@@ -1,5 +1,7 @@
 #include "global.h"
 
+#undef osSyncPrintf
+
 void osSyncPrintfUnused(const char* fmt, ...) {
 }
 

@@ -49,6 +49,7 @@
 #include "controller.h"
 #include "macros.h"
 #include "main.h"
+#include "mm4mb_config.h"
 #include "vt.h"
 #include "libu64/stackcheck.h"
 #include "z64thread.h"
@@ -365,6 +366,7 @@ void Fault_PrintFReg(s32 index, f32* value) {
     }
 }
 
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
 void Fault_LogFReg(s32 index, f32* value) {
     u32 raw = *(u32*)value;
     s32 exp = ((raw & 0x7F800000) >> 23) - 127;
@@ -375,6 +377,7 @@ void Fault_LogFReg(s32 index, f32* value) {
         osSyncPrintf("F%02d:  %08x(16) ", index, *(u32*)value);
     }
 }
+#endif
 
 void Fault_PrintFPCSR(u32 value) {
     s32 i;
@@ -394,6 +397,7 @@ void Fault_PrintFPCSR(u32 value) {
     FaultDrawer_Printf("\n");
 }
 
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
 void Fault_LogFPCSR(u32 value) {
     s32 i;
     u32 flag = FPCSR_CE;
@@ -407,6 +411,7 @@ void Fault_LogFPCSR(u32 value) {
         flag >>= 1;
     }
 }
+#endif
 
 #define EXC(code) (EXC_##code >> CAUSE_EXCSHIFT)
 
@@ -475,6 +480,7 @@ void Fault_PrintThreadContext(OSThread* thread) {
     }
 }
 
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
 void Fault_LogThreadContext(OSThread* thread) {
     __OSThreadContext* threadCtx;
     s16 causeStrIndex = _SHIFTR((u32)thread->context.cause, 2, 5);
@@ -529,6 +535,7 @@ void Fault_LogThreadContext(OSThread* thread) {
     Fault_LogFReg(30, &threadCtx->fp30.f.f_even);
     osSyncPrintf("\n");
 }
+#endif
 
 /**
  * Iterates through the active thread queue for a user thread with either
@@ -848,6 +855,7 @@ void Fault_DrawStackTrace(OSThread* thread, u32 flags) {
     }
 }
 
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
 void Fault_LogStackTrace(OSThread* thread, u32 flags) {
     s32 line;
     uintptr_t sp = thread->context.sp;
@@ -875,6 +883,7 @@ void Fault_LogStackTrace(OSThread* thread, u32 flags) {
         Fault_WalkStack(&sp, &pc, &ra);
     }
 }
+#endif
 
 void Fault_ResumeThread(OSThread* thread) {
     thread->context.cause = 0;
@@ -1042,12 +1051,16 @@ void Fault_ThreadEntry(void* arg) {
         do {
             // Thread context page
             Fault_PrintThreadContext(faultedThread);
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
             Fault_LogThreadContext(faultedThread);
+#endif
             Fault_WaitForInput();
 
             // Stack trace page
             Fault_DrawStackTrace(faultedThread, 0);
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
             Fault_LogStackTrace(faultedThread, 0);
+#endif
             Fault_WaitForInput();
 
             // Client pages
@@ -1056,7 +1069,9 @@ void Fault_ThreadEntry(void* arg) {
             // Memory dump page
             Fault_DrawMemDump(faultedThread->context.pc - 0x100, faultedThread->context.sp, 0, 0);
             Fault_DrawStackTrace(faultedThread, 1);
+#if !MM_4MB_MODE || DEBUG_FEATURES || MM_4MB_USB_LOG
             Fault_LogStackTrace(faultedThread, 1);
+#endif
             Fault_WaitForInput();
 
             // End page

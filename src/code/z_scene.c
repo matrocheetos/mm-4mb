@@ -1,5 +1,8 @@
 #include "global.h"
 #include "mm4mb_config.h"
+#if MM_4MB_DEMAND_OBJECTS
+#include "zelda_arena.h"
+#endif
 
 static RomFile sSceneTextureFiles[9] = {
     ROM_FILE_UNSET, // Default
@@ -38,6 +41,9 @@ s32 Object_SpawnPersistent(ObjectContext* objectCtx, s16 id) {
         DmaMgr_RequestSync(objectCtx->slots[objectCtx->numEntries].segment, gObjectTable[id].vromStart, size);
     }
 
+    objectCtx->slots[objectCtx->numEntries].loadFlags = MM_OBJ_FLAG_NONE;
+    objectCtx->slots[objectCtx->numEntries].unused3 = 0;
+
     if (objectCtx->numEntries < ARRAY_COUNT(objectCtx->slots) - 1) {
         objectCtx->slots[objectCtx->numEntries + 1].segment =
             (void*)ALIGN16((uintptr_t)objectCtx->slots[objectCtx->numEntries].segment + size);
@@ -50,13 +56,69 @@ s32 Object_SpawnPersistent(ObjectContext* objectCtx, s16 id) {
 }
 
 #if MM_4MB_MODE
+#if !MM_4MB_DEMAND_OBJECTS
 #include "src/code/mm4mb_scene_obj_table.inc.c"
+#endif
 
-static size_t Object_EstimateExactObjectSpace(PlayState* play) {
-    size_t total = 0;
+static s16 Object_GetSceneSubKeepId(PlayState* play) {
     SceneCmd* cmd = play->sceneSegment;
     bool followedAlt = false;
-    s16 subKeepId = OBJECT_INVALID;
+
+    if (cmd == NULL) {
+        return OBJECT_INVALID;
+    }
+
+    while (true) {
+        u32 cmdId = cmd->base.code;
+
+        if ((cmdId == SCENE_CMD_ID_END) || (cmdId >= SCENE_CMD_MAX)) {
+            break;
+        }
+
+        if ((cmdId == SCENE_CMD_ID_ALTERNATE_HEADER_LIST) && !followedAlt && (gSaveContext.sceneLayer != 0)) {
+            SceneCmd* altHeader =
+                ((SceneCmd**)Lib_SegmentedToVirtual(cmd->altHeaders.segment))[gSaveContext.sceneLayer - 1];
+
+            if (altHeader != NULL) {
+                cmd = Lib_SegmentedToVirtual(altHeader);
+                followedAlt = true;
+                continue;
+            }
+        } else if (cmdId == SCENE_CMD_ID_SPECIAL_FILES) {
+            return cmd->specialFiles.subKeepId;
+        }
+
+        cmd++;
+    }
+
+    return OBJECT_INVALID;
+}
+
+#if MM_4MB_DEMAND_OBJECTS
+#define MM_4MB_PAUSE_SCRATCH_MIN (752 * 1024)
+
+static PlayState* sObjPlayState = NULL;
+static uintptr_t sObjPersistentEnd = 0;
+
+static size_t Object_EstimatePersistentSpace(PlayState* play) {
+    size_t total = 0;
+    size_t linkChildSize = ALIGN16(gObjectTable[OBJECT_LINK_CHILD].vromEnd - gObjectTable[OBJECT_LINK_CHILD].vromStart);
+    size_t stkSize = ALIGN16(gObjectTable[OBJECT_STK].vromEnd - gObjectTable[OBJECT_STK].vromStart);
+    s16 subKeepId = Object_GetSceneSubKeepId(play);
+
+    total += ALIGN16(gObjectTable[GAMEPLAY_KEEP].vromEnd - gObjectTable[GAMEPLAY_KEEP].vromStart);
+    total += MAX(linkChildSize, stkSize);
+
+    if ((subKeepId > OBJECT_INVALID) && (subKeepId < OBJECT_ID_MAX)) {
+        total += ALIGN16(gObjectTable[subKeepId].vromEnd - gObjectTable[subKeepId].vromStart);
+    }
+
+    return ALIGN16(total + 256);
+}
+#else
+static size_t Object_EstimateExactObjectSpace(PlayState* play) {
+    size_t total = 0;
+    s16 subKeepId = Object_GetSceneSubKeepId(play);
     u8 form = GET_PLAYER_FORM;
     u32 i;
 
@@ -67,32 +129,6 @@ static size_t Object_EstimateExactObjectSpace(PlayState* play) {
 
         if ((formObjId > OBJECT_INVALID) && (formObjId < OBJECT_ID_MAX)) {
             total += ALIGN16(gObjectTable[formObjId].vromEnd - gObjectTable[formObjId].vromStart);
-        }
-    }
-
-    if (cmd != NULL) {
-        while (true) {
-            u32 cmdId = cmd->base.code;
-
-            if ((cmdId == SCENE_CMD_ID_END) || (cmdId >= SCENE_CMD_MAX)) {
-                break;
-            }
-
-            if ((cmdId == SCENE_CMD_ID_ALTERNATE_HEADER_LIST) && !followedAlt && (gSaveContext.sceneLayer != 0)) {
-                SceneCmd* altHeader =
-                    ((SceneCmd**)Lib_SegmentedToVirtual(cmd->altHeaders.segment))[gSaveContext.sceneLayer - 1];
-
-                if (altHeader != NULL) {
-                    cmd = Lib_SegmentedToVirtual(altHeader);
-                    followedAlt = true;
-                    continue;
-                }
-            } else if (cmdId == SCENE_CMD_ID_SPECIAL_FILES) {
-                subKeepId = cmd->specialFiles.subKeepId;
-                break;
-            }
-
-            cmd++;
         }
     }
 
@@ -212,6 +248,7 @@ static size_t Object_EstimatePostInitReserve(PlayState* play) {
     return ALIGN16((260 * 1024) + roomReserve + skyboxReserve + areaTexReserve);
 }
 #endif
+#endif
 
 void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
     PlayState* play = (PlayState*)gameState;
@@ -230,7 +267,15 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
         spaceSize = 1380 * 1024;
     }
 
-#if MM_4MB_MODE
+#if MM_4MB_DEMAND_OBJECTS
+    {
+        size_t persistentSpace = Object_EstimatePersistentSpace(play);
+
+        spaceSize = MAX(persistentSpace, MM_4MB_PAUSE_SCRATCH_MIN);
+        sObjPlayState = play;
+        sObjPersistentEnd = 0;
+    }
+#elif MM_4MB_MODE
     {
         size_t thaRem = THA_GetRemaining(&gameState->tha);
         const size_t minReserve = Object_EstimatePostInitReserve(play);
@@ -251,9 +296,12 @@ void Object_InitContext(GameState* gameState, ObjectContext* objectCtx) {
     objectCtx->mainKeepSlot = 0;
     objectCtx->subKeepSlot = 0;
 
-    // clang-format off
-    for (i = 0; i < ARRAY_COUNT(objectCtx->slots); i++) { objectCtx->slots[i].id = OBJECT_INVALID; }
-    // clang-format on
+    for (i = 0; i < ARRAY_COUNT(objectCtx->slots); i++) {
+        objectCtx->slots[i].id = OBJECT_INVALID;
+        objectCtx->slots[i].loadFlags = MM_OBJ_FLAG_NONE;
+        objectCtx->slots[i].unused3 = 0;
+        objectCtx->slots[i].segment = NULL;
+    }
 
     objectCtx->spaceStart = objectCtx->slots[0].segment = THA_AllocTailAlign16(&gameState->tha, spaceSize);
     objectCtx->spaceEnd = (void*)((u32)objectCtx->spaceStart + spaceSize);
@@ -269,7 +317,7 @@ void Object_UpdateEntries(ObjectContext* objectCtx) {
     size_t size;
 
     for (i = 0; i < objectCtx->numEntries; i++) {
-        if (entry->id < 0) {
+        if ((entry->id < 0) && !(entry->loadFlags & MM_OBJ_FLAG_DEFERRED)) {
             s32 id = -entry->id;
 
             if (entry->dmaReq.vromAddr == 0) {
@@ -292,7 +340,262 @@ void Object_UpdateEntries(ObjectContext* objectCtx) {
     }
 }
 
+#if MM_4MB_DEMAND_OBJECTS
+static bool Object_IsSlotUsedByActors(PlayState* play, s32 slot) {
+    s32 category;
+
+    if (play == NULL) {
+        return true;
+    }
+
+    for (category = 0; category < ACTORCAT_MAX; category++) {
+        Actor* actor = play->actorCtx.actorLists[category].first;
+
+        while (actor != NULL) {
+            if (actor->objectSlot == slot) {
+                return true;
+            }
+            actor = actor->next;
+        }
+    }
+
+    return false;
+}
+
+static void Object_ReleaseSlot(ObjectContext* objectCtx, s32 slot) {
+    ObjectEntry* entry = &objectCtx->slots[slot];
+
+    if ((entry->segment != NULL) && (entry->loadFlags & MM_OBJ_FLAG_ZELDARENA)) {
+        ZeldaArena_Free(entry->segment);
+    }
+
+    entry->segment = NULL;
+    entry->dmaReq.vromAddr = 0;
+
+    if (entry->unused3 & MM_OBJ_ROOM_IN_CUR) {
+        if (entry->id > 0) {
+            entry->id = -entry->id;
+        }
+        entry->loadFlags = MM_OBJ_FLAG_DEFERRED;
+    } else {
+        entry->id = OBJECT_INVALID;
+        entry->loadFlags = MM_OBJ_FLAG_NONE;
+        entry->unused3 = 0;
+    }
+}
+
+static void Object_TrimTrailingInvalidSlots(ObjectContext* objectCtx) {
+    while (objectCtx->numEntries > objectCtx->numPersistentEntries) {
+        if (objectCtx->slots[objectCtx->numEntries - 1].id == OBJECT_INVALID) {
+            objectCtx->numEntries--;
+        } else {
+            break;
+        }
+    }
+}
+
+void Object_PruneRoomObjects(PlayState* play) {
+    ObjectContext* objectCtx;
+    s32 i;
+
+    if (play == NULL) {
+        return;
+    }
+
+    objectCtx = &play->objectCtx;
+    for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+        ObjectEntry* entry = &objectCtx->slots[i];
+
+        if ((entry->id != OBJECT_INVALID) && !(entry->unused3 & MM_OBJ_ROOM_IN_CUR)) {
+            if (!Object_IsSlotUsedByActors(play, i)) {
+                Object_ReleaseSlot(objectCtx, i);
+            }
+        }
+    }
+    Object_TrimTrailingInvalidSlots(objectCtx);
+}
+
+void Object_PruneUnused(PlayState* play, bool allowDirectRef) {
+    ObjectContext* objectCtx;
+    s32 pass;
+    s32 i;
+
+    if (play == NULL) {
+        return;
+    }
+
+    objectCtx = &play->objectCtx;
+    // Pass 0 prioritizes old-room slots no longer in curRoom; pass 1 evicts unreferenced curRoom slots.
+    for (pass = 0; pass < 2; pass++) {
+        for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+            ObjectEntry* entry = &objectCtx->slots[i];
+            bool isCur = (entry->unused3 & MM_OBJ_ROOM_IN_CUR) != 0;
+
+            if ((entry->id <= 0) || (entry->segment == NULL)) {
+                continue;
+            }
+            if ((pass == 0) && isCur) {
+                continue;
+            }
+            if (!allowDirectRef && isCur && (entry->loadFlags & MM_OBJ_FLAG_DIRECT_REF)) {
+                continue;
+            }
+            if (!Object_IsSlotUsedByActors(play, i)) {
+                Object_ReleaseSlot(objectCtx, i);
+            }
+        }
+    }
+    Object_TrimTrailingInvalidSlots(objectCtx);
+}
+
+static void* Object_FindSpaceFit(ObjectContext* objectCtx, size_t alignedSize) {
+    uintptr_t candidate = ALIGN16(sObjPersistentEnd);
+    uintptr_t spaceEnd = (uintptr_t)objectCtx->spaceEnd;
+    s32 pass;
+
+    if ((sObjPersistentEnd == 0) || (candidate >= spaceEnd)) {
+        return NULL;
+    }
+
+    for (pass = 0; pass < objectCtx->numEntries; pass++) {
+        bool bumped = false;
+        s32 i;
+
+        for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+            ObjectEntry* other = &objectCtx->slots[i];
+
+            if ((other->loadFlags & MM_OBJ_FLAG_IN_SPACE) && (other->segment != NULL)) {
+                s16 otherId = ABS_ALT(other->id);
+                size_t otherSize;
+                uintptr_t segStart = (uintptr_t)other->segment;
+                uintptr_t segEnd;
+
+                if ((otherId <= OBJECT_INVALID) || (otherId >= OBJECT_ID_MAX)) {
+                    continue;
+                }
+                otherSize = ALIGN16(gObjectTable[otherId].vromEnd - gObjectTable[otherId].vromStart);
+                segEnd = segStart + otherSize;
+                if ((candidate < segEnd) && ((candidate + alignedSize) > segStart)) {
+                    candidate = ALIGN16(segEnd);
+                    bumped = true;
+                }
+            }
+        }
+
+        if (!bumped) {
+            break;
+        }
+    }
+
+    if ((candidate + alignedSize) <= spaceEnd) {
+        return (void*)candidate;
+    }
+
+    return NULL;
+}
+
+static s32 Object_LoadDeferredSlot(ObjectContext* objectCtx, s32 slot) {
+    ObjectEntry* entry = &objectCtx->slots[slot];
+    s16 objId = ABS_ALT(entry->id);
+    size_t vromSize;
+    size_t alignedSize;
+    void* seg = NULL;
+    PlayState* play = (sObjPlayState != NULL && &sObjPlayState->objectCtx == objectCtx) ? sObjPlayState : NULL;
+
+    if ((objId <= OBJECT_INVALID) || (objId >= OBJECT_ID_MAX)) {
+        entry->id = OBJECT_INVALID;
+        entry->loadFlags = MM_OBJ_FLAG_NONE;
+        return OBJECT_SLOT_NONE;
+    }
+
+    vromSize = gObjectTable[objId].vromEnd - gObjectTable[objId].vromStart;
+    if (vromSize == 0) {
+        entry->segment = NULL;
+        entry->loadFlags = MM_OBJ_FLAG_NONE;
+        entry->id = objId;
+        return slot;
+    }
+
+    alignedSize = ALIGN16(vromSize);
+
+    seg = Object_FindSpaceFit(objectCtx, alignedSize);
+    if (seg != NULL) {
+        entry->loadFlags = (entry->loadFlags & ~(MM_OBJ_FLAG_DEFERRED | MM_OBJ_FLAG_ZELDARENA)) | MM_OBJ_FLAG_IN_SPACE;
+    } else if (ZeldaArena_IsInitialized()) {
+        seg = ZeldaArena_MallocR(alignedSize);
+        if (seg == NULL) {
+            Object_PruneUnused(play, false);
+            seg = Object_FindSpaceFit(objectCtx, alignedSize);
+            if (seg != NULL) {
+                entry->loadFlags =
+                    (entry->loadFlags & ~(MM_OBJ_FLAG_DEFERRED | MM_OBJ_FLAG_ZELDARENA)) | MM_OBJ_FLAG_IN_SPACE;
+            } else {
+                seg = ZeldaArena_MallocR(alignedSize);
+            }
+        }
+        if ((seg == NULL) && !(entry->loadFlags & MM_OBJ_FLAG_IN_SPACE)) {
+            Object_PruneUnused(play, true);
+            seg = Object_FindSpaceFit(objectCtx, alignedSize);
+            if (seg != NULL) {
+                entry->loadFlags =
+                    (entry->loadFlags & ~(MM_OBJ_FLAG_DEFERRED | MM_OBJ_FLAG_ZELDARENA)) | MM_OBJ_FLAG_IN_SPACE;
+            } else {
+                seg = ZeldaArena_MallocR(alignedSize);
+            }
+        }
+        if ((seg != NULL) && !(entry->loadFlags & MM_OBJ_FLAG_IN_SPACE)) {
+            entry->loadFlags =
+                (entry->loadFlags & ~(MM_OBJ_FLAG_DEFERRED | MM_OBJ_FLAG_IN_SPACE)) | MM_OBJ_FLAG_ZELDARENA;
+        }
+    }
+
+    if (seg == NULL) {
+        return OBJECT_SLOT_NONE;
+    }
+
+    entry->segment = seg;
+    entry->dmaReq.vromAddr = 0;
+    DmaMgr_RequestSync(entry->segment, gObjectTable[objId].vromStart, vromSize);
+    entry->id = objId;
+
+    return slot;
+}
+
+static s32 Object_GetSlotImpl(ObjectContext* objectCtx, s16 objectId, bool markDirectRef) {
+    s32 i;
+
+    for (i = 0; i < objectCtx->numEntries; i++) {
+        ObjectEntry* entry = &objectCtx->slots[i];
+
+        if (ABS_ALT(entry->id) == objectId) {
+            if (entry->loadFlags & MM_OBJ_FLAG_DEFERRED) {
+                if ((i >= objectCtx->numPersistentEntries) && !(entry->unused3 & MM_OBJ_ROOM_IN_CUR)) {
+                    continue;
+                }
+                if (Object_LoadDeferredSlot(objectCtx, i) <= OBJECT_SLOT_NONE) {
+                    return OBJECT_SLOT_NONE;
+                }
+            }
+            if (markDirectRef) {
+                entry->loadFlags |= MM_OBJ_FLAG_DIRECT_REF;
+            }
+            return i;
+        }
+    }
+
+    return OBJECT_SLOT_NONE;
+}
+
+s32 Object_AcquireActorSlot(PlayState* play, ObjectContext* objectCtx, s16 objectId) {
+    (void)play;
+    return Object_GetSlotImpl(objectCtx, objectId, false);
+}
+#endif
+
 s32 Object_GetSlot(ObjectContext* objectCtx, s16 objectId) {
+#if MM_4MB_DEMAND_OBJECTS
+    return Object_GetSlotImpl(objectCtx, objectId, true);
+#else
     s32 i;
 
     for (i = 0; i < objectCtx->numEntries; i++) {
@@ -302,9 +605,15 @@ s32 Object_GetSlot(ObjectContext* objectCtx, s16 objectId) {
     }
 
     return OBJECT_SLOT_NONE;
+#endif
 }
 
 s32 Object_IsLoaded(ObjectContext* objectCtx, s32 slot) {
+#if MM_4MB_DEMAND_OBJECTS
+    if ((slot < 0) || (slot >= objectCtx->numEntries)) {
+        return false;
+    }
+#endif
     if (objectCtx->slots[slot].id > 0) {
         return true;
     } else {
@@ -319,6 +628,12 @@ void Object_LoadAll(ObjectContext* objectCtx) {
 
     for (i = 0; i < objectCtx->numEntries; i++) {
         id = objectCtx->slots[i].id;
+#if MM_4MB_DEMAND_OBJECTS
+        if ((id <= 0) || (objectCtx->slots[i].segment == NULL) ||
+            (objectCtx->slots[i].loadFlags & MM_OBJ_FLAG_ZELDARENA)) {
+            continue;
+        }
+#endif
         vromSize = gObjectTable[id].vromEnd - gObjectTable[id].vromStart;
 
         if (vromSize == 0) {
@@ -454,6 +769,56 @@ void Scene_CommandMesh(PlayState* play, SceneCmd* cmd) {
 
 // SceneTableEntry Header Command 0x0B:  Object List
 void Scene_CommandObjectList(PlayState* play, SceneCmd* cmd) {
+#if MM_4MB_DEMAND_OBJECTS
+    s16* objectEntry = Lib_SegmentedToVirtual(cmd->objectList.segment);
+    ObjectContext* objectCtx = &play->objectCtx;
+    s32 i;
+    s32 k;
+
+    if (sObjPersistentEnd == 0) {
+        sObjPersistentEnd = (uintptr_t)objectCtx->slots[objectCtx->numPersistentEntries].segment;
+    }
+
+    for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+        objectCtx->slots[i].unused3 &= ~MM_OBJ_ROOM_IN_CUR;
+    }
+
+    for (k = 0; k < cmd->objectList.num; k++) {
+        s16 objId = objectEntry[k];
+        s32 freeSlot = -1;
+        bool found = false;
+
+        for (i = 0; i < objectCtx->numEntries; i++) {
+            if (ABS_ALT(objectCtx->slots[i].id) == objId) {
+                objectCtx->slots[i].unused3 |= MM_OBJ_ROOM_IN_CUR;
+                found = true;
+                break;
+            }
+            if ((i >= objectCtx->numPersistentEntries) && (freeSlot < 0) &&
+                (objectCtx->slots[i].id == OBJECT_INVALID)) {
+                freeSlot = i;
+            }
+        }
+
+        if (found) {
+            continue;
+        }
+
+        if ((freeSlot < 0) && (objectCtx->numEntries < ARRAY_COUNT(objectCtx->slots))) {
+            freeSlot = objectCtx->numEntries++;
+        }
+
+        if (freeSlot >= 0) {
+            ObjectEntry* slot = &objectCtx->slots[freeSlot];
+
+            slot->id = -objId;
+            slot->segment = NULL;
+            slot->loadFlags = MM_OBJ_FLAG_DEFERRED;
+            slot->unused3 = MM_OBJ_ROOM_IN_CUR;
+            slot->dmaReq.vromAddr = 0;
+        }
+    }
+#else
     s32 i;
     s32 j;
     s32 k;
@@ -503,6 +868,7 @@ void Scene_CommandObjectList(PlayState* play, SceneCmd* cmd) {
     }
 
     play->objectCtx.numEntries = i;
+#endif
 }
 
 // SceneTableEntry Header Command 0x0C: Light List

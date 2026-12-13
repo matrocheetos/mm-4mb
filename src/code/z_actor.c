@@ -2573,7 +2573,19 @@ void Actor_SpawnSetupActors(PlayState* play, ActorContext* actorCtx) {
             if (!(actorEntryHalfDayBit & prevHalfDaysBitValue) && (actorEntryHalfDayBit & actorCtx->halfDaysBit) &&
                 (!CHECK_EVENTINF(EVENTINF_17) || !(actorEntryHalfDayBit & shiftedHalfDaysBit) ||
                  !(actorEntry->id & 0x800))) {
+#if MM_4MB_DEMAND_OBJECTS
+                Actor* spawned = Actor_SpawnEntry(&play->actorCtx, actorEntry, play);
+
+                // ObjGrassUnit stores sGrassManager in overlay BSS across sibling setup actors (z_obj_grass_unit.c).
+                if ((spawned != NULL) && (spawned->id != ACTOR_OBJ_GRASS_UNIT) && (spawned->init == NULL) &&
+                    (spawned->update == NULL) && (spawned->draw == NULL) && !spawned->isDrawn &&
+                    (spawned->child == NULL) && (spawned->parent == NULL)) {
+                    Actor_Delete(&play->actorCtx, spawned, play);
+                    Object_PruneUnused(play, false);
+                }
+#else
                 Actor_SpawnEntry(&play->actorCtx, actorEntry, play);
+#endif
             }
             actorEntry++;
         }
@@ -3339,6 +3351,9 @@ void Actor_KillAllOnHalfDayChange(PlayState* play, ActorContext* actorCtx) {
 
     CollisionCheck_ClearContext(play, &play->colChkCtx);
     play->msgCtx.unk_12030 = 0;
+#if MM_4MB_DEMAND_OBJECTS
+    Object_PruneUnused(play, false);
+#endif
 }
 
 void Actor_CleanupContext(ActorContext* actorCtx, PlayState* play) {
@@ -3503,6 +3518,27 @@ ActorProfile* Actor_LoadOverlay(ActorContext* actorCtx, s16 index) {
     return profile;
 }
 
+#if MM_4MB_DEMAND_OBJECTS
+static void Actor_ReclaimDeadActors(PlayState* play, ActorContext* actorCtx) {
+    s32 category;
+
+    for (category = 0; category < ACTORCAT_MAX; category++) {
+        Actor* actor = actorCtx->actorLists[category].first;
+
+        while (actor != NULL) {
+            if ((actor->init == NULL) && (actor->update == NULL) && (actor->draw == NULL) && !actor->isDrawn &&
+                (actor->parent == NULL) && (actor->child == NULL)) {
+                actor = Actor_Delete(actorCtx, actor, play);
+            } else {
+                actor = actor->next;
+            }
+        }
+    }
+
+    Object_PruneUnused(play, false);
+}
+#endif
+
 Actor* Actor_SpawnAsChildAndCutscene(ActorContext* actorCtx, PlayState* play, s16 index, f32 x, f32 y, f32 z, s16 rotX,
                                      s16 rotY, s16 rotZ, s32 params, u32 csId, u32 halfDaysBits, Actor* parent) {
     s32 pad;
@@ -3517,11 +3553,40 @@ Actor* Actor_SpawnAsChildAndCutscene(ActorContext* actorCtx, PlayState* play, s1
     }
 
     profile = Actor_LoadOverlay(actorCtx, index);
+#if MM_4MB_DEMAND_OBJECTS
+    if (profile == NULL) {
+        Actor_ReclaimDeadActors(play, actorCtx);
+        profile = Actor_LoadOverlay(actorCtx, index);
+    }
+#endif
     if (profile == NULL) {
         PRINTF(T("オーバーレイではありません\n", "Not an overlay\n"));
         return NULL;
     }
 
+#if MM_4MB_DEMAND_OBJECTS
+    if ((profile->type == ACTORCAT_ENEMY) && Flags_GetClear(play, play->roomCtx.curRoom.num) &&
+        (profile->id != ACTOR_BOSS_05)) {
+        Actor_FreeOverlay(&gActorOverlayTable[index]);
+        return NULL;
+    }
+
+    objectSlot = Object_AcquireActorSlot(play, &play->objectCtx, profile->objectId);
+    if (objectSlot <= OBJECT_SLOT_NONE) {
+        Actor_FreeOverlay(&gActorOverlayTable[index]);
+        return NULL;
+    }
+
+    actor = ZeldaArena_Malloc(profile->instanceSize);
+    if (actor == NULL) {
+        Actor_ReclaimDeadActors(play, actorCtx);
+        actor = ZeldaArena_Malloc(profile->instanceSize);
+    }
+    if (actor == NULL) {
+        Actor_FreeOverlay(&gActorOverlayTable[index]);
+        return NULL;
+    }
+#else
     objectSlot = Object_GetSlot(&play->objectCtx, profile->objectId);
     if ((objectSlot <= OBJECT_SLOT_NONE) ||
         ((profile->type == ACTORCAT_ENEMY) && Flags_GetClear(play, play->roomCtx.curRoom.num) &&
@@ -3535,6 +3600,7 @@ Actor* Actor_SpawnAsChildAndCutscene(ActorContext* actorCtx, PlayState* play, s1
         Actor_FreeOverlay(&gActorOverlayTable[index]);
         return NULL;
     }
+#endif
 
     overlayEntry = &gActorOverlayTable[index];
     if (overlayEntry->vramStart != NULL) {

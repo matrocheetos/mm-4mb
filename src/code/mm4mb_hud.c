@@ -83,7 +83,7 @@ void MM4MB_DrawMemHud(PlayState* play) {
         s16 rawId = play->objectCtx.slots[i].id;
         s32 objId = ABS_ALT(rawId);
 
-        if ((objId > OBJECT_INVALID) && (objId < OBJECT_ID_MAX)) {
+        if ((play->objectCtx.slots[i].segment != NULL) && (objId > OBJECT_INVALID) && (objId < OBJECT_ID_MAX)) {
             if (gObjectTable[objId].vromEnd > gObjectTable[objId].vromStart) {
                 objUsed += (u32)(gObjectTable[objId].vromEnd - gObjectTable[objId].vromStart);
             }

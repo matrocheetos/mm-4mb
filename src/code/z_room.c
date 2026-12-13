@@ -1,4 +1,5 @@
 #include "global.h"
+#include "mm4mb_config.h"
 #include "PR/gs2dex.h"
 #include "libu64/debug.h"
 #include "sys_ucode.h"
@@ -658,6 +659,9 @@ void Room_FinishRoomChange(PlayState* play, RoomContext* roomCtx) {
     roomCtx->prevRoom.segment = NULL;
 
     func_800BA798(play, &play->actorCtx);
+#if MM_4MB_DEMAND_OBJECTS
+    Object_PruneRoomObjects(play);
+#endif
     Actor_SpawnTransitionActors(play, &play->actorCtx);
     if (roomCtx->curRoom.num > -1) {
         Map_InitRoomData(play, roomCtx->curRoom.num);

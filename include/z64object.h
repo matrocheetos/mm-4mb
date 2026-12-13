@@ -3,27 +3,38 @@
 
 #include "stdint.h"
 #include "romfile.h"
+#include "mm4mb_config.h"
 
 struct GameState;
+struct PlayState;
 
 typedef struct {
     /* 0x00 */ s16 id; // Negative ids mean that the object is unloaded
-    /* 0x02 */ UNK_TYPE1 pad2[0x2];
+    /* 0x02 */ u8 loadFlags;
+    /* 0x03 */ u8 unused3;
     /* 0x04 */ void* segment;
     /* 0x08 */ DmaRequest dmaReq;
     /* 0x28 */ OSMesgQueue loadQueue;
     /* 0x40 */ OSMesg loadMsg;
 } ObjectEntry; // size = 0x44
 
+#define MM_OBJ_FLAG_NONE 0
+#define MM_OBJ_FLAG_DEFERRED (1 << 0)
+#define MM_OBJ_FLAG_IN_SPACE (1 << 1)
+#define MM_OBJ_FLAG_ZELDARENA (1 << 2)
+#define MM_OBJ_FLAG_DIRECT_REF (1 << 3)
+#define MM_OBJ_ROOM_IN_CUR (1 << 0)
+
 #define OBJECT_SLOT_NONE -1
 
 typedef struct {
     /* 0x000 */ void* spaceStart;
     /* 0x004 */ void* spaceEnd;
-    /* 0x008 */ u8 numEntries; // total amount of used entries
-    /* 0x009 */ u8 numPersistentEntries; // amount of entries that won't be reused when loading a new object list (when loading a new room)
-    /* 0x00A */ u8 mainKeepSlot; // "gameplay_keep" slot
-    /* 0x00B */ u8 subKeepSlot; // "gameplay_field_keep" or "gameplay_dangeon_keep" slot
+    /* 0x008 */ u8 numEntries;           // total amount of used entries
+    /* 0x009 */ u8 numPersistentEntries; // amount of entries that won't be reused when loading a new object list (when
+                                         // loading a new room)
+    /* 0x00A */ u8 mainKeepSlot;         // "gameplay_keep" slot
+    /* 0x00B */ u8 subKeepSlot;          // "gameplay_field_keep" or "gameplay_dangeon_keep" slot
     /* 0x00C */ ObjectEntry slots[35];
 } ObjectContext; // size = 0x958
 
@@ -32,7 +43,7 @@ typedef struct {
 #define DEFINE_OBJECT_EMPTY(_name, enumValue) enumValue,
 
 typedef enum ObjectId {
-    #include "tables/object_table.h"
+#include "tables/object_table.h"
     /* 0x283 */ OBJECT_ID_MAX
 } ObjectId;
 
@@ -47,6 +58,11 @@ s32 Object_GetSlot(ObjectContext* objectCtx, s16 objectId);
 s32 Object_IsLoaded(ObjectContext* objectCtx, s32 slot);
 void Object_LoadAll(ObjectContext* objectCtx);
 void* func_8012F73C(ObjectContext* objectCtx, s32 slot, s16 id);
+#if MM_4MB_DEMAND_OBJECTS
+s32 Object_AcquireActorSlot(struct PlayState* play, ObjectContext* objectCtx, s16 objectId);
+void Object_PruneUnused(struct PlayState* play, bool allowDirectRef);
+void Object_PruneRoomObjects(struct PlayState* play);
+#endif
 
 extern ObjectId gObjectTableSize;
 extern RomFile gObjectTable[OBJECT_ID_MAX];

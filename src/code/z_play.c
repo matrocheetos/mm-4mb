@@ -253,6 +253,28 @@ void Play_TriggerPictoPhoto(void) {
     R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_SETUP;
 }
 
+#if MM_4MB_DEMAND_PICTO
+void* Play_EnsurePictoPhoto(PlayState* this) {
+    if (this->pictoPhotoI8 == NULL) {
+        this->pictoPhotoI8 = ZeldaArena_MallocR(PICTO_PHOTO_SIZE);
+        if (this->pictoPhotoI8 == NULL) {
+            Object_PruneUnused(this, true);
+            this->pictoPhotoI8 = ZeldaArena_MallocR(PICTO_PHOTO_SIZE);
+        }
+        if (this->pictoPhotoI8 != NULL) {
+            bzero(this->pictoPhotoI8, PICTO_PHOTO_SIZE);
+        }
+    }
+    return this->pictoPhotoI8;
+}
+
+void Play_FreePictoPhoto(PlayState* this) {
+    if (this->pictoPhotoI8 != NULL) {
+        ZeldaArena_Free(this->pictoPhotoI8);
+        this->pictoPhotoI8 = NULL;
+    }
+}
+#else
 void Play_TakePictoPhoto(PreRender* prerender) {
     PreRender_ApplyFilters(prerender);
 #if MM_4MB_DISABLE_HIRES
@@ -265,6 +287,7 @@ void Play_TakePictoPhoto(PreRender* prerender) {
                                        (PICTO_PHOTO_TOPLEFT_Y + PICTO_PHOTO_HEIGHT) - 1, 8);
 #endif
 }
+#endif
 
 s32 Play_ChooseDynamicTransition(PlayState* this, s32 transitionType) {
     s32 nextTransitionType = transitionType;
@@ -411,7 +434,11 @@ void Play_Destroy(GameState* thisx) {
     R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_OFF;
     PreRender_Destroy(&this->pauseBgPreRender);
     this->unk_18E58 = NULL;
+#if MM_4MB_DEMAND_PICTO
+    Play_FreePictoPhoto(this);
+#else
     this->pictoPhotoI8 = NULL;
+#endif
     this->unk_18E60 = NULL;
     this->unk_18E64 = NULL;
     this->unk_18E68 = NULL;
@@ -943,7 +970,17 @@ void Play_UpdateMain(PlayState* this) {
     if (R_PICTO_PHOTO_STATE == PICTO_PHOTO_STATE_PROCESS) {
         R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_READY;
         Sched_FlushTaskQueue();
+#if MM_4MB_DEMAND_PICTO
+        if (Play_EnsurePictoPhoto(this) != NULL) {
+            PreRender_ApplyFilters(&this->pauseBgPreRender);
+            Play_ConvertRgba16ToIntensityImage(this->pictoPhotoI8, this->pauseBgPreRender.fbufSave, SCREEN_WIDTH,
+                                               PICTO_PHOTO_TOPLEFT_X, PICTO_PHOTO_TOPLEFT_Y,
+                                               (PICTO_PHOTO_TOPLEFT_X + PICTO_PHOTO_WIDTH) - 1,
+                                               (PICTO_PHOTO_TOPLEFT_Y + PICTO_PHOTO_HEIGHT) - 1, 8);
+        }
+#else
         Play_TakePictoPhoto(&this->pauseBgPreRender);
+#endif
         R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_OFF;
     }
 
@@ -1131,9 +1168,15 @@ void Play_PostWorldDraw(PlayState* this) {
         gfx = Gfx_Open(gfxHead);
         gSPDisplayList(OVERLAY_DISP++, gfx);
 
+#if MM_4MB_VISFBUF_ZBUF
+        if (R_PAUSE_BG_PRERENDER_STATE == PAUSE_BG_PRERENDER_OFF) {
+            VisFbuf_Draw(sPlayVisFbufInstance, &gfx, gfxCtx->zbuffer);
+        }
+#else
         if (this->unk_18E60 != NULL) {
             VisFbuf_Draw(sPlayVisFbufInstance, &gfx, this->unk_18E60);
         }
+#endif
 
         gSPEndDisplayList(gfx++);
         Gfx_Close(gfxHead, gfx);
@@ -2282,10 +2325,18 @@ void Play_Init(GameState* thisx) {
 
 #if MM_4MB_DISABLE_HIRES
     this->unk_18E64 = NULL;
+#if MM_4MB_DEMAND_PICTO
+    this->pictoPhotoI8 = NULL;
+#else
     this->pictoPhotoI8 = gLoBuffer.pictoPhotoI8;
+#endif
     this->unk_18E68 = NULL;
     this->unk_18E58 = NULL;
+#if MM_4MB_VISFBUF_ZBUF
+    this->unk_18E60 = this->state.gfxCtx->zbuffer;
+#else
     this->unk_18E60 = NULL;
+#endif
 #else
     this->unk_18E64 = gWorkBuffer;
     this->pictoPhotoI8 = gHiBuffer.pictoPhotoI8;

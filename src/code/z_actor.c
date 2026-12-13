@@ -2944,15 +2944,19 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
     s32 i;
     Gfx* gfx;
     Gfx* gfxTemp;
+#if !MM_4MB_OOT_LENS
     void* zbuffer;
     void* spA4;
-    s32 dbgVar1;
     s32 dbgVar2;
+#endif
+    s32 dbgVar1;
     s32 pad[2];
 
     // Remnant of debug
     dbgVar1 = true;
+#if !MM_4MB_OOT_LENS
     dbgVar2 = true;
+#endif
 
     if (dbgVar1) {
         dbgVar1 = (numLensActors > 0);
@@ -2962,6 +2966,7 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
 
     if (dbgVar1) {
         gfx = POLY_XLU_DISP;
+#if !MM_4MB_OOT_LENS
         zbuffer = gfxCtx->zbuffer;
         spA4 = play->unk_18E68;
 
@@ -2972,9 +2977,13 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
             func_80170200(&play->pauseBgPreRender, &gfxTemp, zbuffer, spA4);
             gfx = gfxTemp;
         }
+#endif
 
         gDPPipeSync(gfx++);
         gDPSetPrimDepth(gfx++, 0, 0);
+#if MM_4MB_OOT_LENS
+        gDPSetBlendColor(gfx++, 0, 0, 0, 8);
+#endif
 
         gDPSetOtherMode(gfx++,
                         G_AD_DISABLE | G_CD_MAGICSQ | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE |
@@ -3002,6 +3011,7 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
             gfx = POLY_XLU_DISP;
         }
 
+#if !MM_4MB_OOT_LENS
         if (dbgVar2 && (spA4 != NULL)) {
             gDPPipeSync(gfx++);
 
@@ -3038,6 +3048,7 @@ void Actor_DrawLensActors(PlayState* play, s32 numLensActors, Actor** lensActors
             PreRender_CopyImage(&play->pauseBgPreRender, &gfxTemp, spA4, zbuffer, true);
             gfx = gfxTemp;
         }
+#endif
 
         POLY_XLU_DISP = gfx;
     }

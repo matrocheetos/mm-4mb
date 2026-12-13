@@ -78,14 +78,16 @@ typedef struct PlayState {
     /* 0x1878C */ void (*unk_1878C)(struct PlayState* play);
     /* 0x18790 */ void (*unk_18790)(struct PlayState* play, s16 arg1);
     /* 0x18794 */ PlayerItemAction (*unk_18794)(struct PlayState* play, Player* player, ItemId itemId);
-    /* 0x18798 */ s32 (*setPlayerTalkAnim)(struct PlayState* play, PlayerAnimationHeader* talkAnim, AnimationMode animMode);
+    /* 0x18798 */ s32 (*setPlayerTalkAnim)(struct PlayState* play, PlayerAnimationHeader* talkAnim,
+                                           AnimationMode animMode);
     /* 0x1879C */ s16 playerCsIds[PLAYER_CS_ID_MAX];
     /* 0x187B0 */ MtxF viewProjectionMtxF;
     /* 0x187F0 */ Vec3f projectionMtxFDiagonal;
     /* 0x187FC */ MtxF billboardMtxF;
     /* 0x1883C */ Mtx* billboardMtx;
     /* 0x18840 */ u32 gameplayFrames;
-    /* 0x18844 */ u8 soaringCsOrSoTCsPlaying; // Either the Song of Soaring Cutscene or the Song of Time Cutscene is playing.
+    /* 0x18844 */ u8
+        soaringCsOrSoTCsPlaying; // Either the Song of Soaring Cutscene or the Song of Time Cutscene is playing.
     /* 0x18845 */ u8 haltAllActors;
     /* 0x18846 */ s16 numSetupActors;
     /* 0x18848 */ RoomList roomList;
@@ -98,7 +100,7 @@ typedef struct PlayState {
     /* 0x18868 */ void* naviQuestHints; // leftover from OoT, system which processes this is removed
     /* 0x1886C */ AnimatedMaterial* sceneMaterialAnims;
     /* 0x18870 */ void* specialEffects;
-    /* 0x18874 */ u8 skyboxId; // @see SkyboxId enum
+    /* 0x18874 */ u8 skyboxId;          // @see SkyboxId enum
     /* 0x18875 */ s8 transitionTrigger; // "fade_direction"
     /* 0x18876 */ s16 worldCoverAlpha;
     /* 0x18878 */ s16 bgCoverAlpha;
@@ -137,7 +139,6 @@ typedef enum PictoPhotoState {
 #define GET_PLAYER(play) ((Player*)(play)->actorCtx.actorLists[ACTORCAT_PLAYER].first)
 #define GET_FIRST_ENEMY(play) ((Actor*)(play)->actorCtx.actorLists[ACTORCAT_ENEMY].first)
 
-
 void Play_SetMotionBlurAlpha(u32 alpha);
 void Play_EnableMotionBlur(u32 alpha);
 void Play_DisableMotionBlur(void);
@@ -145,6 +146,10 @@ void Play_SetMotionBlurPriorityAlpha(u32 alpha);
 void Play_EnableMotionBlurPriority(u32 alpha);
 void Play_DisableMotionBlurPriority(void);
 void Play_TriggerPictoPhoto(void);
+#if MM_4MB_DEMAND_PICTO
+void* Play_EnsurePictoPhoto(PlayState* this);
+void Play_FreePictoPhoto(PlayState* this);
+#endif
 Gfx* Play_SetFog(PlayState* this, Gfx* gfx);
 void Play_Destroy(GameState* thisx);
 void Play_CompressI8ToI5(void* srcI8, void* destI5, size_t size);
@@ -175,7 +180,8 @@ u16 Play_GetActorCsCamSetting(PlayState* this, s32 csCamDataIndex);
 Vec3s* Play_GetActorCsCamFuncData(PlayState* this, s32 csCamDataIndex);
 s16 Play_GetOriginalSceneId(s16 sceneId);
 void Play_SaveCycleSceneFlags(PlayState* this);
-void Play_SetRespawnData(PlayState* this, s32 respawnMode, u16 entrance, s32 roomIndex, s32 playerParams, Vec3f* pos, s16 yaw);
+void Play_SetRespawnData(PlayState* this, s32 respawnMode, u16 entrance, s32 roomIndex, s32 playerParams, Vec3f* pos,
+                         s16 yaw);
 void Play_SetupRespawnPoint(PlayState* this, s32 respawnMode, s32 playerParams);
 void func_80169EFC(PlayState* this);
 void func_80169F78(PlayState* this);

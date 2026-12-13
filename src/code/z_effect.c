@@ -43,7 +43,16 @@ typedef struct EffectContext {
     } /* 0x3DF0 */ tireMarks[TIRE_MARK_COUNT];
 } EffectContext; // size = 0x98E0
 
+#if MM_4MB_DISABLE_HIRES && MM_4MB_DEMAND_PICTO
+#include "assert.h"
+#include "buffers.h"
+static EffectContext* const sEffectContextPtr = (EffectContext*)(void*)gLoBuffer.effectContextBuf;
+#define sEffectContext (*sEffectContextPtr)
+static_assert(sizeof(EffectContext) <= sizeof(gLoBuffer.effectContextBuf),
+              "EffectContext exceeds BufferLow.effectContextBuf!");
+#else
 EffectContext sEffectContext;
+#endif
 
 typedef struct EffectInfo {
     /* 0x00 */ u32 size;

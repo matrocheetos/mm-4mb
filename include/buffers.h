@@ -13,10 +13,15 @@ typedef struct {
     u16 framebuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
     u16 framebuffer1[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
     u16 zbuffer[SCREEN_HEIGHT][SCREEN_WIDTH] ALIGNED(64);
+#if !MM_4MB_DEMAND_PICTO
     u8 pictoPhotoI8[PICTO_PHOTO_SIZE] ALIGNED(64);
+#endif
     u64 gfxSPTaskOutputBuffer[0x1000] ALIGNED(64);
     u64 gfxSPTaskYieldBuffer[OS_YIELD_DATA_SIZE / sizeof(u64)] ALIGNED(16);
     STACK(gfxSPTaskStack, SP_DRAM_STACK_SIZE8) ALIGNED(16);
+#if MM_4MB_DEMAND_PICTO
+    u8 effectContextBuf[0x3980] ALIGNED(16);
+#endif
 } BufferLow;
 
 static_assert(0x80000500 + sizeof(BufferLow) <= 0x8007F000, "BufferLow overflows into makerom!");

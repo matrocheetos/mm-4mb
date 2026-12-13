@@ -2357,14 +2357,25 @@ void Interface_UpdateButtonsPart1(PlayState* play) {
             // Related to pictograph
             if (sPictoState == PICTO_BOX_STATE_LENS) {
                 if (!(play->actorCtx.flags & ACTORCTX_FLAG_PICTO_BOX_ON)) {
+#if MM_4MB_DEMAND_PICTO
+                    if (play->pictoPhotoI8 != NULL) {
+                        Play_CompressI8ToI5(play->pictoPhotoI8, (u8*)((void)0, gSaveContext.pictoPhotoI5),
+                                            PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+                        Play_FreePictoPhoto(play);
+                    }
+#else
                     Play_CompressI8ToI5((play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer,
                                         (u8*)((void)0, gSaveContext.pictoPhotoI5),
                                         PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+#endif
                     interfaceCtx->bButtonInterfaceDoActionActive = interfaceCtx->bButtonInterfaceDoAction = 0;
                     restoreHudVisibility = true;
                     sPictoState = PICTO_BOX_STATE_OFF;
                 } else if (CHECK_BTN_ALL(CONTROLLER1(&play->state)->press.button, BTN_B)) {
                     play->actorCtx.flags &= ~ACTORCTX_FLAG_PICTO_BOX_ON;
+#if MM_4MB_DEMAND_PICTO
+                    Play_FreePictoPhoto(play);
+#endif
                     interfaceCtx->bButtonInterfaceDoActionActive = interfaceCtx->bButtonInterfaceDoAction = 0;
                     restoreHudVisibility = true;
                     sPictoState = PICTO_BOX_STATE_OFF;
@@ -2372,11 +2383,23 @@ void Interface_UpdateButtonsPart1(PlayState* play) {
                            (AudioVoice_GetWord() == VOICE_WORD_ID_CHEESE)) {
                     if (!CHECK_EVENTINF(EVENTINF_41) ||
                         (CHECK_EVENTINF(EVENTINF_41) && (CutsceneManager_GetCurrentCsId() == CS_ID_NONE))) {
+#if MM_4MB_DEMAND_PICTO
+                        if (Play_EnsurePictoPhoto(play) != NULL) {
+                            Audio_PlaySfx(NA_SE_SY_CAMERA_SHUTTER);
+                            R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_SETUP;
+                            play->haltAllActors = true;
+                            sPictoState = PICTO_BOX_STATE_SETUP_PHOTO;
+                            sPictoPhotoBeingTaken = true;
+                        } else {
+                            Audio_PlaySfx_MessageCancel();
+                        }
+#else
                         Audio_PlaySfx(NA_SE_SY_CAMERA_SHUTTER);
                         R_PICTO_PHOTO_STATE = PICTO_PHOTO_STATE_SETUP;
                         play->haltAllActors = true;
                         sPictoState = PICTO_BOX_STATE_SETUP_PHOTO;
                         sPictoPhotoBeingTaken = true;
+#endif
                     }
                 }
             } else if ((sPictoState >= PICTO_BOX_STATE_SETUP_PHOTO) && (Message_GetState(&play->msgCtx) == 4) &&
@@ -2388,6 +2411,9 @@ void Interface_UpdateButtonsPart1(PlayState* play) {
                     Audio_PlaySfx_MessageCancel();
                     Interface_SetBButtonInterfaceDoAction(play, DO_ACTION_STOP);
                     Interface_SetHudVisibility(HUD_VISIBILITY_A_B);
+#if MM_4MB_DEMAND_PICTO
+                    Play_FreePictoPhoto(play);
+#endif
                     sPictoState = PICTO_BOX_STATE_LENS;
                     REMOVE_QUEST_ITEM(QUEST_PICTOGRAPH);
                 } else {
@@ -2397,11 +2423,21 @@ void Interface_UpdateButtonsPart1(PlayState* play) {
                     Interface_SetHudVisibility(HUD_VISIBILITY_ALL);
                     sPictoState = PICTO_BOX_STATE_OFF;
                     if (sPictoPhotoBeingTaken) {
+#if MM_4MB_DEMAND_PICTO
+                        if (play->pictoPhotoI8 != NULL) {
+                            Play_CompressI8ToI5(play->pictoPhotoI8, (u8*)((void)0, gSaveContext.pictoPhotoI5),
+                                                PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+                        }
+#else
                         Play_CompressI8ToI5((play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer,
                                             (u8*)((void)0, gSaveContext.pictoPhotoI5),
                                             PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+#endif
                         Snap_RecordPictographedActors(play);
                     }
+#if MM_4MB_DEMAND_PICTO
+                    Play_FreePictoPhoto(play);
+#endif
                     play->actorCtx.flags &= ~ACTORCTX_FLAG_PICTO_BOX_ON;
                     SET_QUEST_ITEM(QUEST_PICTOGRAPH);
                     sPictoPhotoBeingTaken = false;
@@ -2429,11 +2465,23 @@ void Interface_UpdateButtonsPart1(PlayState* play) {
                 Interface_SetHudVisibility(HUD_VISIBILITY_A_B);
                 sPictoState = PICTO_BOX_STATE_LENS;
             } else {
+#if MM_4MB_DEMAND_PICTO
+                if (Play_EnsurePictoPhoto(play) != NULL) {
+                    Play_DecompressI5ToI8((u8*)((void)0, gSaveContext.pictoPhotoI5), play->pictoPhotoI8,
+                                          PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+                    play->haltAllActors = true;
+                    sPictoState = PICTO_BOX_STATE_SETUP_PHOTO;
+                } else {
+                    play->actorCtx.flags &= ~ACTORCTX_FLAG_PICTO_BOX_ON;
+                    restoreHudVisibility = true;
+                }
+#else
                 Play_DecompressI5ToI8((u8*)((void)0, gSaveContext.pictoPhotoI5),
                                       (play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer,
                                       PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
                 play->haltAllActors = true;
                 sPictoState = PICTO_BOX_STATE_SETUP_PHOTO;
+#endif
             }
         } else {
             // Continue processing the remaining cases
@@ -6696,8 +6744,16 @@ void Interface_Draw(PlayState* play) {
     // Draw pictograph photo
     if (sPictoState >= PICTO_BOX_STATE_SETUP_PHOTO) {
         if (!(play->actorCtx.flags & ACTORCTX_FLAG_PICTO_BOX_ON)) {
+#if MM_4MB_DEMAND_PICTO
+            if (play->pictoPhotoI8 != NULL) {
+                Play_CompressI8ToI5(play->pictoPhotoI8, (u8*)gSaveContext.pictoPhotoI5,
+                                    PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+                Play_FreePictoPhoto(play);
+            }
+#else
             Play_CompressI8ToI5((play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer,
                                 (u8*)gSaveContext.pictoPhotoI5, PICTO_PHOTO_WIDTH * PICTO_PHOTO_HEIGHT);
+#endif
 
             interfaceCtx->bButtonInterfaceDoActionActive = interfaceCtx->bButtonInterfaceDoAction = 0;
 
@@ -6729,17 +6785,28 @@ void Interface_Draw(PlayState* play) {
 
             // Picture is offset up by 33 pixels to give room for the message box at the bottom
             pictoRectTop = PICTO_PHOTO_TOPLEFT_Y - 33;
-            for (sp2CC = 0; sp2CC < (PICTO_PHOTO_HEIGHT / 8); sp2CC++, pictoRectTop += 8) {
-                pictoRectLeft = PICTO_PHOTO_TOPLEFT_X;
-                gDPLoadTextureBlock(OVERLAY_DISP++,
-                                    (u8*)((play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer) +
-                                        (0x500 * sp2CC),
-                                    G_IM_FMT_I, G_IM_SIZ_8b, PICTO_PHOTO_WIDTH, 8, 0, G_TX_NOMIRROR | G_TX_WRAP,
-                                    G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#if MM_4MB_DEMAND_PICTO
+            if (play->pictoPhotoI8 != NULL)
+#endif
+            {
+                for (sp2CC = 0; sp2CC < (PICTO_PHOTO_HEIGHT / 8); sp2CC++, pictoRectTop += 8) {
+                    pictoRectLeft = PICTO_PHOTO_TOPLEFT_X;
+#if MM_4MB_DEMAND_PICTO
+                    gDPLoadTextureBlock(OVERLAY_DISP++, (u8*)play->pictoPhotoI8 + (0x500 * sp2CC), G_IM_FMT_I,
+                                        G_IM_SIZ_8b, PICTO_PHOTO_WIDTH, 8, 0, G_TX_NOMIRROR | G_TX_WRAP,
+                                        G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#else
+                    gDPLoadTextureBlock(OVERLAY_DISP++,
+                                        (u8*)((play->pictoPhotoI8 != NULL) ? play->pictoPhotoI8 : gWorkBuffer) +
+                                            (0x500 * sp2CC),
+                                        G_IM_FMT_I, G_IM_SIZ_8b, PICTO_PHOTO_WIDTH, 8, 0, G_TX_NOMIRROR | G_TX_WRAP,
+                                        G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#endif
 
-                gSPTextureRectangle(OVERLAY_DISP++, pictoRectLeft << 2, pictoRectTop << 2,
-                                    (pictoRectLeft + PICTO_PHOTO_WIDTH) << 2, (pictoRectTop << 2) + (8 << 2),
-                                    G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
+                    gSPTextureRectangle(OVERLAY_DISP++, pictoRectLeft << 2, pictoRectTop << 2,
+                                        (pictoRectLeft + PICTO_PHOTO_WIDTH) << 2, (pictoRectTop << 2) + (8 << 2),
+                                        G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
+                }
             }
         }
     }

@@ -3258,26 +3258,31 @@ void Message_OpenText(PlayState* play, u16 textId) {
     itemIconScale = 1.0f;
 
     if (play->pauseCtx.bombersNotebookOpen) {
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
         if (gSaveContext.options.language == LANGUAGE_JPN) {
             msgCtx->textCharScale = 1.4f;
             msgCtx->lineHeight = 0x1E;
             msgCtx->textPosXTarget = 0x32;
             itemIconScale = 1.4;
-        } else {
+        } else
+#endif
+        {
             msgCtx->textCharScale = 1.4f;
             msgCtx->lineHeight = 0x16;
             msgCtx->textPosXTarget = 0x32;
-            itemIconScale = 1.4;
+            itemIconScale = 1.4f;
         }
     } else if (textId >= 0x4E20) {
         msgCtx->textIsCredits = true;
         msgCtx->textCharScale = 0.85f;
         msgCtx->lineHeight = 6;
         msgCtx->textPosXTarget = 0x14;
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
     } else if (gSaveContext.options.language == LANGUAGE_JPN) {
         msgCtx->textCharScale = 0.88f;
         msgCtx->lineHeight = 0x12;
         msgCtx->textPosXTarget = 0x32;
+#endif
     } else {
         msgCtx->textCharScale = 0.75f;
         msgCtx->lineHeight = 0xC;
@@ -3293,11 +3298,13 @@ void Message_OpenText(PlayState* play, u16 textId) {
         msgCtx->msgLength = font->messageEnd;
         DmaMgr_RequestSync(&font->msgBuf, SEGMENT_ROM_START(staff_message_data_static) + font->messageStart,
                            font->messageEnd);
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
     } else if (gSaveContext.options.language == LANGUAGE_JPN) {
         Message_FindMessage(play, textId);
         msgCtx->msgLength = font->messageEnd;
         DmaMgr_RequestSync(&font->msgBuf, SEGMENT_ROM_START(message_data_static) + font->messageStart,
                            font->messageEnd);
+#endif
     } else {
 #if MM_VERSION >= N64_US
         Message_FindMessageNES(play, textId);
@@ -3369,11 +3376,14 @@ void Message_PauseMenu_ShowDescription(PlayState* play, u16 textId, u8 textBoxPo
     msgCtx->textboxSkipped = false;
     msgCtx->textIsCredits = false;
 
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
     if (gSaveContext.options.language == LANGUAGE_JPN) {
         msgCtx->textCharScale = 0.88f;
         msgCtx->lineHeight = 0x12;
         msgCtx->textPosXTarget = 0x32;
-    } else {
+    } else
+#endif
+    {
         msgCtx->textCharScale = 0.75f;
         msgCtx->lineHeight = 0xC;
         msgCtx->textPosXTarget = 0x41;
@@ -3389,12 +3399,15 @@ void Message_PauseMenu_ShowDescription(PlayState* play, u16 textId, u8 textBoxPo
 
     msgCtx->currentTextId = textId;
 
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
     if (gSaveContext.options.language == LANGUAGE_JPN) {
         Message_FindMessage(play, textId);
         msgCtx->msgLength = font->messageEnd;
         DmaMgr_RequestSync(&font->msgBuf, SEGMENT_ROM_START(message_data_static) + font->messageStart,
                            font->messageEnd);
-    } else {
+    } else
+#endif
+    {
 #if MM_VERSION >= N64_US
         Message_FindMessageNES(play, textId);
         msgCtx->msgLength = font->messageEnd;
@@ -3713,9 +3726,11 @@ void Message_DisplayOcarinaStaffImpl(PlayState* play, u16 ocarinaAction) {
         Interface_SetHudVisibility(HUD_VISIBILITY_NONE);
     }
 
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
     for (j = 0, k = 0; j < 48; j++, k += FONT_CHAR_TEX_SIZE) {
         Font_LoadChar(play, '　', k);
     };
+#endif
 
     msgCtx->stateTimer = 3;
 }
@@ -4334,9 +4349,11 @@ void Message_DrawMain(PlayState* play, Gfx** gfxP) {
 
             case MSGMODE_TEXT_CONTINUING:
                 if (msgCtx->stateTimer == 1) {
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
                     for (i = 0, j = 0; i < 48; i++, j += FONT_CHAR_TEX_SIZE) {
                         Font_LoadChar(play, '　', j);
                     }
+#endif
                     Message_DrawText(play, &gfx);
                 } else {
                     gDPPipeSync(gfx++);
@@ -4349,6 +4366,7 @@ void Message_DrawMain(PlayState* play, Gfx** gfxP) {
             case MSGMODE_TEXT_DISPLAYING:
             case MSGMODE_TEXT_DELAYED_BREAK:
             case MSGMODE_9:
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
                 if ((gSaveContext.options.language == LANGUAGE_JPN) && !msgCtx->textIsCredits) {
                     if (msgCtx->textDelay != 0) {
                         msgCtx->textDrawPos += msgCtx->textDelay;
@@ -4357,7 +4375,9 @@ void Message_DrawMain(PlayState* play, Gfx** gfxP) {
                     if (msgCtx->msgMode == MSGMODE_TEXT_DISPLAYING) {
                         MESSAGE_DRAW_TEXT(play, &gfx, (s32)msgCtx->textDrawPos);
                     }
-                } else if (msgCtx->textIsCredits) {
+                } else
+#endif
+                    if (msgCtx->textIsCredits) {
                     Message_DrawTextCredits(play, &gfx);
                 } else {
                     if (msgCtx->textDelay != 0) {
@@ -5498,11 +5518,14 @@ void Message_Update(PlayState* play) {
 
                 msgCtx->textboxXTarget = sTextboxXPositions[var_v1];
 
+#if !MM_4MB_MODE || (MM_VERSION < N64_US)
                 if ((gSaveContext.options.language == LANGUAGE_JPN) && !msgCtx->textIsCredits) {
                     msgCtx->choicePosY[0] = (s16)(msgCtx->textboxYTarget + 7);
                     msgCtx->choicePosY[1] = (s16)(msgCtx->textboxYTarget + 25);
                     msgCtx->choicePosY[2] = (s16)(msgCtx->textboxYTarget + 43);
-                } else {
+                } else
+#endif
+                {
                     msgCtx->choicePosY[0] = (s16)(msgCtx->textboxYTarget + 20);
                     msgCtx->choicePosY[1] = (s16)(msgCtx->textboxYTarget + 32);
                     msgCtx->choicePosY[2] = (s16)(msgCtx->textboxYTarget + 44);

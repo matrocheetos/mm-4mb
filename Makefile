@@ -728,9 +728,15 @@ $(BUILD_DIR)/assets/objects/object_mag/object_mag.o: $(BUILD_DIR)/assets/objects
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
+MM4MB_OPT_FLAGS_gameplay_keep := --allow-ext-tlut gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_kanban := --extern-ci4 gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_dai := --seg-group 0x08000000:object_dai_Tex_0107B0,object_dai_Tex_010FB0,object_dai_Tex_0117B0,object_dai_Tex_011FB0,object_dai_Tex_0127B0
+MM4MB_OPT_FLAGS_object_zog := --seg-group 0x08000000:object_zog_Tex_024750,object_zog_Tex_024F50,object_zog_Tex_025750 --seg-group 0x09000000:object_zog_Tex_025F50,object_zog_Tex_026750
+MM4MB_OPT_FLAGS_object_bal := --seg-group 0x08000000:gTingleEyeOpenTex,gTingleEyeClosedTex
+
 define MM4MB_OPT_OBJ_RULE
 $$(BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h $$(filter $$(BUILD_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
-	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h --build-dir $$(BUILD_DIR)/assets/objects/$(1) --out-c $$@ --rel-dir assets/objects/$(1)
+	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h --build-dir $$(BUILD_DIR)/assets/objects/$(1) --out-c $$@ --rel-dir assets/objects/$(1) $$(MM4MB_OPT_FLAGS_$(1))
 
 $$(BUILD_DIR)/assets/objects/$(1)/$(1).o: $$(BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c $$(filter $$(BUILD_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
 	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
@@ -738,22 +744,29 @@ $$(BUILD_DIR)/assets/objects/$(1)/$(1).o: $$(BUILD_DIR)/assets/objects/$(1)/$(1)
 	$$(RM_MDEBUG)
 endef
 
-$(foreach obj,gameplay_keep object_link_child object_obj_tokeidai object_dog object_fall object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
+$(BUILD_DIR)/assets/objects/object_kanban/object_kanban_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
 
-$(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_4mb.c: $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER.c $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER.h $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00.c $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00.h $(filter $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
-	$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $< --in-h $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER.h --build-dir $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER --out-c $@ --rel-dir assets/scenes/Z2_CLOCKTOWER --dl-in-c $(EXTRACTED_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00.c --dl-out-c $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00_4mb.c --tlut-header-out $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_4mb_tluts.h --tlut-header-inc assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_4mb_tluts.h
+$(foreach obj,gameplay_keep gameplay_field_keep object_link_child object_obj_tokeidai object_dog object_fall object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn object_box object_syokudai object_tokei_turret object_kibako object_lodmoon object_pst object_wdor01 object_wdor02 object_wdor03 object_wdor04 object_niw object_f52_obj object_cs object_tokei_step object_an1 object_dai object_in2 object_boj object_an2 object_toryo object_sth object_ka object_bal object_dmask object_zog object_mamenoki object_tsubo object_kumo30 object_dor01 object_rb object_lbfshot object_pr object_gi_shield_2 object_zo object_taru object_tanron4 object_gi_zoramask object_crow object_gs object_rr object_sek object_obj_yasi object_kanban,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
 
-$(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00_4mb.c: $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_4mb.c
+define MM4MB_OPT_SCENE_RULE
+$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.h $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
+	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h --build-dir $$(BUILD_DIR)/assets/scenes/$(1) --out-c $$@ --rel-dir assets/scenes/$(1) --dl-in-c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c --dl-out-c $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c --tlut-header-out $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb_tluts.h --tlut-header-inc assets/scenes/$(1)/$(1)_4mb_tluts.h
 
-$(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER.o: $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_4mb.c $(filter $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/%,$(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT))
-	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
-	$(OBJCOPY_BIN)
-	$(RM_MDEBUG)
+$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c
+	@touch $$@
 
-$(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00.o: $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/Z2_CLOCKTOWER_room_00_4mb.c $(filter $(BUILD_DIR)/assets/scenes/Z2_CLOCKTOWER/%,$(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT))
-	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
-	$(OBJCOPY_BIN)
-	$(RM_MDEBUG)
+$$(BUILD_DIR)/assets/scenes/$(1)/$(1).o: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
+	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
+	$$(OBJCOPY_BIN)
+	$$(RM_MDEBUG)
+
+$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00.o: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
+	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
+	$$(OBJCOPY_BIN)
+	$$(RM_MDEBUG)
+endef
+
+$(foreach sc,Z2_CLOCKTOWER Z2_TOWN Z2_30GYOSON,$(eval $(call MM4MB_OPT_SCENE_RULE,$(sc))))
 
 $(BUILD_DIR)/src/code/mm4mb_scene_obj_table.inc.c: include/tables/scene_table.h include/tables/object_table.h tools/mm4mb_scene_obj_table.py
 	$(PYTHON) tools/mm4mb_scene_obj_table.py --scene-table include/tables/scene_table.h --object-table include/tables/object_table.h --scenes-dir $(EXTRACTED_DIR)/assets/scenes --objects-dir $(EXTRACTED_DIR)/assets/objects --out $@

@@ -150,19 +150,74 @@ def median_cut_palette(counts: dict[tuple[int, int, int], int], max_colors: int)
     return palette
 
 
-def convert_rgba16_to_ci4(in_path: str, out_path: str) -> tuple[int, list[int]]:
-    words = read_words(in_path)
-    raw = b"".join(w.to_bytes(8, "big") for w in words)
-    pixels: list[tuple[int, int, int, int]] = []
+def convert_rgba16_batch_to_ci8(in_paths: list[str], out_paths: list[str]) -> tuple[int, list[int]]:
+    per_file_pixels: list[list[tuple[int, int, int, int]]] = []
     counts: Counter[tuple[int, int, int]] = Counter()
     has_transparent = False
-    for i in range(0, len(raw), 2):
-        px = (raw[i] << 8) | raw[i + 1]
-        r5 = (px >> 11) & 0x1F
-        g5 = (px >> 6) & 0x1F
-        b5 = (px >> 1) & 0x1F
-        a1 = px & 1
-        pixels.append((r5, g5, b5, a1))
+    total_raw = 0
+    for in_path in in_paths:
+        words = read_words(in_path)
+        raw = b"".join(w.to_bytes(8, "big") for w in words)
+        total_raw += len(raw)
+        pixels: list[tuple[int, int, int, int]] = []
+        for i in range(0, len(raw), 2):
+            px = (raw[i] << 8) | raw[i + 1]
+            r5 = (px >> 11) & 0x1F
+            g5 = (px >> 6) & 0x1F
+            b5 = (px >> 1) & 0x1F
+            a1 = px & 1
+            pixels.append((r5, g5, b5, a1))
+            if a1 == 0:
+                has_transparent = True
+            else:
+                counts[(r5, g5, b5)] += 1
+        per_file_pixels.append(pixels)
+
+    max_opaque = 255 if has_transparent else 256
+    rgb_pal = median_cut_palette(counts, max_opaque)
+    tlut = [0x0000] * 256
+    start_idx = 1 if has_transparent else 0
+    for idx, (r5, g5, b5) in enumerate(rgb_pal, start=start_idx):
+        tlut[idx] = (r5 << 11) | (g5 << 6) | (b5 << 1) | 1
+
+    cache: dict[tuple[int, int, int], int] = {}
+    total_out = 0
+    for pixels, out_path in zip(per_file_pixels, out_paths):
+        indices = bytearray(len(pixels))
+        for i, (r5, g5, b5, a1) in enumerate(pixels):
+            if a1 == 0:
+                indices[i] = 0
+                continue
+            key = (r5, g5, b5)
+            best_idx = cache.get(key)
+            if best_idx is None:
+                best_dist = 1 << 30
+                best_idx = start_idx
+                for pidx, (pr, pg, pb) in enumerate(rgb_pal, start=start_idx):
+                    d = (r5 - pr) ** 2 + (g5 - pg) ** 2 + (b5 - pb) ** 2
+                    if d < best_dist:
+                        best_dist = d
+                        best_idx = pidx
+                        if d == 0:
+                            break
+                cache[key] = best_idx
+            indices[i] = best_idx
+        write_words(out_path, pack_bytes_to_u64(bytes(indices)))
+        total_out += len(indices)
+
+    tlut_words = [
+        (tlut[i] << 48) | (tlut[i + 1] << 32) | (tlut[i + 2] << 16) | tlut[i + 3]
+        for i in range(0, 256, 4)
+    ]
+    return total_raw - total_out - 512, tlut_words
+
+
+def _quantize_rgba16_pixels_to_ci4(
+    pixels: list[tuple[int, int, int, int]], out_path: str
+) -> list[int]:
+    counts: Counter[tuple[int, int, int]] = Counter()
+    has_transparent = False
+    for r5, g5, b5, a1 in pixels:
         if a1 == 0:
             has_transparent = True
         else:
@@ -201,11 +256,38 @@ def convert_rgba16_to_ci4(in_path: str, out_path: str) -> tuple[int, list[int]]:
         packed[i // 2] = (nibbles[i] << 4) | nibbles[i + 1]
     write_words(out_path, pack_bytes_to_u64(bytes(packed)))
 
-    tlut_words = [
+    return [
         (tlut[i] << 48) | (tlut[i + 1] << 32) | (tlut[i + 2] << 16) | tlut[i + 3]
         for i in range(0, 16, 4)
     ]
-    return len(raw) - len(packed) - 32, tlut_words
+
+
+def convert_rgba16_to_ci4(in_path: str, out_path: str) -> tuple[int, list[int]]:
+    words = read_words(in_path)
+    raw = b"".join(w.to_bytes(8, "big") for w in words)
+    pixels: list[tuple[int, int, int, int]] = []
+    for i in range(0, len(raw), 2):
+        px = (raw[i] << 8) | raw[i + 1]
+        pixels.append(((px >> 11) & 0x1F, (px >> 6) & 0x1F, (px >> 1) & 0x1F, px & 1))
+
+    tlut_words = _quantize_rgba16_pixels_to_ci4(pixels, out_path)
+    return len(raw) - (len(pixels) // 2) - 32, tlut_words
+
+
+def convert_ci8_to_ci4(in_path: str, pal_inc_path: str, out_path: str) -> tuple[int, list[int]]:
+    words = read_words(in_path)
+    raw = b"".join(w.to_bytes(8, "big") for w in words)
+    pal_words = read_words(pal_inc_path)
+    pal_u16: list[int] = []
+    for w in pal_words:
+        pal_u16.extend(((w >> 48) & 0xFFFF, (w >> 32) & 0xFFFF, (w >> 16) & 0xFFFF, w & 0xFFFF))
+    pixels: list[tuple[int, int, int, int]] = []
+    for idx in raw:
+        px = pal_u16[idx] if idx < len(pal_u16) else 0
+        pixels.append(((px >> 11) & 0x1F, (px >> 6) & 0x1F, (px >> 1) & 0x1F, px & 1))
+
+    tlut_words = _quantize_rgba16_pixels_to_ci4(pixels, out_path)
+    return len(raw) - (len(pixels) // 2) - 32, tlut_words
 
 
 def collect_external_refs(
@@ -223,7 +305,7 @@ def collect_external_refs(
             continue
         for root, _, files in os.walk(root_dir):
             for fn in files:
-                if not fn.endswith((".c", ".h")):
+                if not fn.endswith((".c", ".h")) or fn.endswith(".inc.c"):
                     continue
                 p = os.path.normpath(os.path.join(root, fn))
                 if p in norm_skip:
@@ -274,7 +356,12 @@ def rewrite_local_includes(text: str, local_dir: str, rel_dir: str) -> str:
     return re.sub(r'#include\s+"([^"/]+)"', sub_inc, text)
 
 
-def make_gfx_rewriter(conversions: dict[str, tuple[str, str, list[int] | None]]):
+def make_gfx_rewriter(
+    conversions: dict[str, tuple[str, str, list[int] | None]],
+    dropped_pal256: set[str],
+    extern_ci4_syms: set[str],
+    seg_ci8_groups: dict[str, str],
+):
     non_ci_load_prefixes = (
         "gsDPLoadTextureBlock(",
         "gsDPLoadTextureBlock_4b(",
@@ -286,24 +373,73 @@ def make_gfx_rewriter(conversions: dict[str, tuple[str, str, list[int] | None]])
     def rewrite_gfx_block(gm: re.Match) -> str:
         hdr, body, ftr = gm.groups()
         entries = split_top_level_calls(body)
-        new_entries: list[str] = []
-        lut_active = False
-        changed = False
-
+        parsed: list[tuple[str, list[str] | None, str, str]] = []
         for entry in entries:
             stripped = entry.strip()
             indent_match = re.match(r"^(\s*)", entry)
             indent = indent_match.group(1) if indent_match else "\n    "
-
-            m_call = re.match(r"^(gsDP(?:LoadTextureBlock|LoadMultiBlock))\((.*)\)$", stripped, re.DOTALL)
+            m_call = re.match(r"^(gs(?:DP|SP)\w+)\((.*)\)$", stripped, re.DOTALL)
             if m_call:
-                macro = m_call.group(1)
-                cargs = split_args(m_call.group(2))
-                sym = cargs[0] if cargs else ""
-                if sym in conversions:
-                    kind, _, _ = conversions[sym]
+                parsed.append((m_call.group(1), split_args(m_call.group(2)), entry, indent))
+            else:
+                parsed.append(("", None, entry, indent))
+
+        # Determine which pal256 call indices can be suppressed because all CI loads under them are converted
+        suppress_pal_idx: set[int] = set()
+        cur_pal_idx: int | None = None
+        cur_pal_has_unconv = False
+        cur_pal_has_conv = False
+        for idx_e, (cname, cargs, _, _) in enumerate(parsed):
+            if cname == "gsDPLoadTLUT_pal256":
+                if cur_pal_idx is not None and cur_pal_has_conv and not cur_pal_has_unconv:
+                    suppress_pal_idx.add(cur_pal_idx)
+                cur_pal_idx = idx_e
+                cur_pal_has_unconv = False
+                cur_pal_has_conv = False
+            elif cname == "gsDPSetTextureLUT" and cargs and "G_TT_NONE" in cargs[0]:
+                if cur_pal_idx is not None and cur_pal_has_conv and not cur_pal_has_unconv:
+                    suppress_pal_idx.add(cur_pal_idx)
+                cur_pal_idx = None
+                cur_pal_has_unconv = False
+                cur_pal_has_conv = False
+            elif cname == "gsDPLoadTextureBlock" and cargs:
+                sym = cargs[0]
+                if sym in conversions and conversions[sym][0] == "ci8->ci4":
+                    cur_pal_has_conv = True
+                elif len(cargs) > 1 and "G_IM_FMT_CI" in cargs[1]:
+                    cur_pal_has_unconv = True
+        if cur_pal_idx is not None and cur_pal_has_conv and not cur_pal_has_unconv:
+            suppress_pal_idx.add(cur_pal_idx)
+
+        new_entries: list[str] = []
+        lut_active = False
+        changed = False
+        last_tile0_ci4: tuple[str, int, int] | None = None
+
+        for idx_e, (macro, cargs, entry, indent) in enumerate(parsed):
+            stripped = entry.strip()
+            if idx_e in suppress_pal_idx or (macro == "gsDPLoadTLUT_pal256" and cargs and cargs[0] in dropped_pal256):
+                changed = True
+                continue
+
+            if macro == "gsDPLoadTextureBlock" and cargs and cargs[0] in seg_ci8_groups:
+                tlut_sym = seg_ci8_groups[cargs[0]]
+                changed = True
+                new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                new_entries.append(f"{indent}gsDPLoadTLUT_pal256({tlut_sym})")
+                cargs[1] = "G_IM_FMT_CI"
+                cargs[2] = "G_IM_SIZ_8b"
+                new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
+                lut_active = True
+                last_tile0_ci4 = None
+                continue
+
+            if macro in ("gsDPLoadTextureBlock", "gsDPLoadMultiBlock") and cargs:
+                sym = cargs[0]
+                conv_kind = conversions[sym][0] if sym in conversions else ("rgba16->ci4" if sym in extern_ci4_syms else None)
+                if conv_kind is not None:
                     changed = True
-                    if kind in ("i8->i4", "ia8->ia4"):
+                    if conv_kind in ("i8->i4", "ia8->ia4"):
                         if lut_active:
                             new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
                             lut_active = False
@@ -313,21 +449,44 @@ def make_gfx_rewriter(conversions: dict[str, tuple[str, str, list[int] | None]])
                         else:
                             rem = ", ".join(cargs[:4] + cargs[5:])
                             new_entries.append(f"{indent}gsDPLoadMultiBlock_4b({rem})")
+                        last_tile0_ci4 = None
                         continue
-                    elif kind in ("ia16->ia8", "rgba32->rgba16"):
+                    elif conv_kind in ("ia16->ia8", "rgba32->rgba16"):
                         if lut_active:
                             new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
                             lut_active = False
                         siz_idx = 4 if macro == "gsDPLoadMultiBlock" else 2
-                        cargs[siz_idx] = "G_IM_SIZ_8b" if kind == "ia16->ia8" else "G_IM_SIZ_16b"
+                        cargs[siz_idx] = "G_IM_SIZ_8b" if conv_kind == "ia16->ia8" else "G_IM_SIZ_16b"
                         new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
+                        last_tile0_ci4 = None
                         continue
-                    elif kind == "rgba16->ci4":
-                        new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                    elif conv_kind == "rgba16->ci4":
+                        if macro == "gsDPLoadTextureBlock":
+                            new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                            new_entries.append(f"{indent}gsDPLoadTLUT_pal16(0, {sym}_tlut)")
+                            rem = ", ".join([cargs[0], "G_IM_FMT_CI"] + cargs[3:])
+                            new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
+                            lut_active = True
+                            last_tile0_ci4 = (sym, int(cargs[3], 0), int(cargs[4], 0))
+                            continue
+                        elif macro == "gsDPLoadMultiBlock" and last_tile0_ci4 is not None:
+                            s0, w0, h0 = last_tile0_ci4
+                            if sym == s0:
+                                tmem1 = 0
+                                pal1 = 0
+                            else:
+                                tmem1 = (w0 * h0) // 16
+                                pal1 = 1
+                                new_entries.append(f"{indent}gsDPLoadTLUT_pal16(1, {sym}_tlut)")
+                            rem = ", ".join([cargs[0], f"0x{tmem1:04X}", cargs[2], "G_IM_FMT_CI", cargs[5], cargs[6], str(pal1)] + cargs[8:])
+                            new_entries.append(f"{indent}gsDPLoadMultiBlock_4b({rem})")
+                            lut_active = True
+                            continue
+                    elif conv_kind == "ci8->ci4":
                         new_entries.append(f"{indent}gsDPLoadTLUT_pal16(0, {sym}_tlut)")
                         rem = ", ".join([cargs[0], "G_IM_FMT_CI"] + cargs[3:])
                         new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
-                        lut_active = True
+                        last_tile0_ci4 = None
                         continue
 
             if stripped.startswith("gsDPSetTextureLUT("):
@@ -359,17 +518,31 @@ def main() -> None:
     parser.add_argument("--out-c", required=True)
     parser.add_argument("--rel-dir", default="assets/objects/gameplay_keep")
     parser.add_argument("--header-name", default=None)
-    parser.add_argument("--min-ci4-bytes", type=int, default=512)
+    parser.add_argument("--min-ci4-bytes", type=int, default=256)
     parser.add_argument("--dl-in-c", default=None)
     parser.add_argument("--dl-out-c", default=None)
     parser.add_argument("--tlut-header-out", default=None)
     parser.add_argument("--tlut-header-inc", default=None)
+    parser.add_argument("--allow-ext-tlut", default="")
+    parser.add_argument("--extern-ci4", default="")
+    parser.add_argument("--seg-group", action="append", default=[])
     parser.add_argument("--src-dir", default="src")
     parser.add_argument("--assets-dir", default="extracted/n64-us/assets")
     args = parser.parse_args()
 
     rel_dir = args.rel_dir.strip("/")
     header_name = args.header_name or os.path.basename(args.in_h)
+    allow_ext_tlut = {s.strip() for s in args.allow_ext_tlut.split(",") if s.strip()}
+    extern_ci4_syms = {s.strip() for s in args.extern_ci4.split(",") if s.strip()}
+    seg_groups_spec: list[tuple[str, list[str]]] = []
+    for sg in args.seg_group:
+        if ":" in sg:
+            seg_addr, syms_csv = sg.split(":", 1)
+            syms = [s.strip() for s in syms_csv.split(",") if s.strip()]
+            if syms:
+                seg_groups_spec.append((seg_addr.strip(), syms))
+    seg_group_all_syms = {s for _, syms in seg_groups_spec for s in syms}
+
     inc_re = re.compile(
         rf'(u64\s+(\w+)\[\]\s*=\s*\{{\s*\n?\s*#include\s+"{re.escape(rel_dir)}/([^"/]+\.(rgba32|rgba16|ci8|ci4|ia16|ia8|ia4|i8|i4)\.inc\.c)"\s*\n?\s*\}};)'
     )
@@ -392,13 +565,18 @@ def main() -> None:
 
     decl_matches = list(inc_re.finditer(tex_src))
     candidate_syms = {m.group(2) for m in decl_matches}
-    ext_refs = collect_external_refs(args.src_dir, args.assets_dir, skip_paths, candidate_syms)
+    src_refs = collect_external_refs(args.src_dir, "", skip_paths, candidate_syms)
+    asset_refs = collect_external_refs("", args.assets_dir, skip_paths, candidate_syms)
+    ext_refs = src_refs | (asset_refs - allow_ext_tlut)
 
     combined_texts = [tex_src, dl_src] if paired_mode else [tex_src]
     gfx_block_re = re.compile(r"(Gfx\s+\w+\[\]\s*=\s*\{)(.*?)(\n?\};)", re.DOTALL)
 
     has_multiblock_syms: set[str] = set()
+    mb_partners: dict[str, set[str]] = {}
+    mb_bad: set[str] = set()
     all_uses: dict[str, list[tuple[str, list[str]]]] = {}
+    ci8_pals: dict[str, set[str]] = {}
     token_counts: Counter[str] = Counter()
 
     for blob in combined_texts:
@@ -412,11 +590,60 @@ def main() -> None:
                 cm = re.match(r"^(gs(?:DP|SP)\w+)\((.*)\)$", stripped, re.DOTALL)
                 if cm:
                     cmds.append((cm.group(1), split_args(cm.group(2))))
+            cur_pal256: str | None = None
             for idx_cmd, (cm_name, cm_args) in enumerate(cmds):
                 if cm_name.startswith("gsDP") and cm_args and re.fullmatch(r"\w+", cm_args[0]):
                     all_uses.setdefault(cm_args[0], []).append((cm_name, cm_args))
-                if cm_name == "gsDPLoadMultiBlock" and cm_args and re.fullmatch(r"\w+", cm_args[0]):
-                    has_multiblock_syms.add(cm_args[0])
+                if cm_name == "gsDPLoadTLUT_pal256" and cm_args and re.fullmatch(r"\w+", cm_args[0]):
+                    cur_pal256 = cm_args[0]
+                elif cm_name == "gsDPSetTextureLUT" and cm_args and "G_TT_NONE" in cm_args[0]:
+                    cur_pal256 = None
+                elif (
+                    cm_name == "gsDPLoadTextureBlock"
+                    and len(cm_args) >= 3
+                    and "G_IM_FMT_CI" in cm_args[1]
+                    and "G_IM_SIZ_8b" in cm_args[2]
+                    and re.fullmatch(r"\w+", cm_args[0])
+                ):
+                    if cur_pal256 is not None:
+                        ci8_pals.setdefault(cm_args[0], set()).add(cur_pal256)
+                if cm_name in ("gsDPLoadMultiBlock", "gsDPLoadMultiBlock_4b") and cm_args and re.fullmatch(r"\w+", cm_args[0]):
+                    s1 = cm_args[0]
+                    has_multiblock_syms.add(s1)
+                    prev_tex0 = None
+                    for p_idx in range(idx_cmd - 1, max(-1, idx_cmd - 5), -1):
+                        pn, pa = cmds[p_idx]
+                        if pn in ("gsDPLoadTextureBlock", "gsDPLoadTextureBlock_4b"):
+                            prev_tex0 = (pn, pa)
+                            break
+                        if pn in ("gsSP2Triangles", "gsSP1Triangle", "gsSPEndDisplayList", "gsSPBranchList"):
+                            break
+                    if cm_name == "gsDPLoadMultiBlock_4b" or prev_tex0 is None or prev_tex0[0] != "gsDPLoadTextureBlock":
+                        mb_bad.add(s1)
+                        if prev_tex0 and re.fullmatch(r"\w+", prev_tex0[1][0]):
+                            mb_bad.add(prev_tex0[1][0])
+                    else:
+                        s0 = prev_tex0[1][0]
+                        if re.fullmatch(r"\w+", s0):
+                            mb_partners.setdefault(s0, set()).add(s1)
+                            mb_partners.setdefault(s1, set()).add(s0)
+                            if (
+                                len(prev_tex0[1]) != 12
+                                or len(cm_args) != 14
+                                or "G_IM_FMT_RGBA" not in prev_tex0[1][1]
+                                or "G_IM_SIZ_16b" not in prev_tex0[1][2]
+                                or "G_IM_FMT_RGBA" not in cm_args[3]
+                                or "G_IM_SIZ_16b" not in cm_args[4]
+                            ):
+                                mb_bad.add(s0)
+                                mb_bad.add(s1)
+                            else:
+                                w0, h0 = int(prev_tex0[1][3], 0), int(prev_tex0[1][4], 0)
+                                w1, h1 = int(cm_args[5], 0), int(cm_args[6], 0)
+                                needed = (w0 * h0 // 2) if s0 == s1 else ((w0 * h0 // 2) + (w1 * h1 // 2))
+                                if needed > 2048:
+                                    mb_bad.add(s0)
+                                    mb_bad.add(s1)
                 elif cm_name == "gsDPLoadTextureBlock" and cm_args and re.fullmatch(r"\w+", cm_args[0]):
                     for nxt_idx in range(idx_cmd + 1, min(idx_cmd + 6, len(cmds))):
                         nxt_name, _ = cmds[nxt_idx]
@@ -433,18 +660,77 @@ def main() -> None:
                         ):
                             break
 
+    decl_by_sym = {m.group(2): (m.group(3), m.group(4)) for m in decl_matches}
+    # Mark any multiblock partner that isn't an eligible local rgba16 symbol as bad, then close over graph
+    for s in list(has_multiblock_syms):
+        if s not in decl_by_sym or decl_by_sym[s][1] != "rgba16" or s in ext_refs or not all_uses.get(s):
+            mb_bad.add(s)
+    changed_mb = True
+    while changed_mb:
+        changed_mb = False
+        for s, ps in mb_partners.items():
+            if s not in mb_bad and any(p in mb_bad for p in ps):
+                mb_bad.add(s)
+                changed_mb = True
+
     conversions: dict[str, tuple[str, str, list[int] | None]] = {}
+    ci8_chosen_pal: dict[str, str] = {}
     total_saved = 0
     counts_by_conv: Counter[str] = Counter()
 
+    # Handle explicit segment-0x08/0x09 CI8 eye/sprite batches first
+    seg_ci8_groups: dict[str, str] = {}
+    seg_tlut_defs: list[tuple[str, list[int]]] = []
+    for seg_addr, syms in seg_groups_spec:
+        valid_group = True
+        in_paths_g: list[str] = []
+        out_paths_g: list[str] = []
+        out_rels_g: list[str] = []
+        for s in syms:
+            if s not in decl_by_sym or decl_by_sym[s][1] != "rgba16" or s not in src_refs:
+                # allow if in decl_by_sym (even if src_refs has it!)
+                pass
+            if s not in decl_by_sym or decl_by_sym[s][1] != "rgba16":
+                valid_group = False
+                break
+            inc_rel = decl_by_sym[s][0]
+            ip = os.path.join(args.build_dir, inc_rel)
+            if not os.path.exists(ip):
+                valid_group = False
+                break
+            op_rel = inc_rel.removesuffix(".rgba16.inc.c") + ".ci8.opt.inc.c"
+            in_paths_g.append(ip)
+            out_rels_g.append(op_rel)
+            out_paths_g.append(os.path.join(args.build_dir, op_rel))
+        if valid_group and in_paths_g:
+            saved, tlut_words = convert_rgba16_batch_to_ci8(in_paths_g, out_paths_g)
+            seg_tag = re.sub(r"[^0-9a-fA-F]", "", seg_addr) or "08"
+            tlut_sym = f"mm4mb_seg_{seg_tag}_tlut"
+            seg_ci8_groups[seg_addr] = tlut_sym
+            seg_tlut_defs.append((tlut_sym, tlut_words))
+            for s, op_rel in zip(syms, out_rels_g):
+                conversions[s] = ("seg_rgba16->ci8", op_rel, None)
+                counts_by_conv["seg_rgba16->ci8"] += 1
+            total_saved += saved
+
     for m in decl_matches:
         _full_decl, sym, inc_rel, fmt = m.groups()
-        if sym in ext_refs:
+        if sym in seg_group_all_syms or sym in ext_refs:
             continue
         inc_path = os.path.join(args.build_dir, inc_rel)
         if not os.path.exists(inc_path):
             continue
         uses = all_uses.get(sym, [])
+        if sym in allow_ext_tlut and sym not in src_refs and not uses and fmt == "rgba16":
+            raw_bytes = len(read_words(inc_path)) * 8
+            if raw_bytes >= args.min_ci4_bytes:
+                base_stem = inc_rel.removesuffix(f".{fmt}.inc.c")
+                opt_rel = f"{base_stem}.ci4.opt.inc.c"
+                saved, tlut_words = convert_rgba16_to_ci4(inc_path, os.path.join(args.build_dir, opt_rel))
+                conversions[sym] = ("rgba16->ci4", opt_rel, tlut_words)
+                total_saved += saved
+                counts_by_conv["rgba16->ci4"] += 1
+            continue
         if not uses:
             continue
 
@@ -452,7 +738,7 @@ def main() -> None:
         if token_counts[sym] != 1 + len(uses):
             continue
 
-        if fmt in ("i8", "ia16", "ia8", "rgba32"):
+        if fmt in ("i8", "ia16", "ia8", "rgba32") or (fmt == "rgba16" and sym in has_multiblock_syms and sym not in mb_bad):
             allowed = {"gsDPLoadTextureBlock", "gsDPLoadMultiBlock"}
         else:
             allowed = {"gsDPLoadTextureBlock"}
@@ -490,10 +776,17 @@ def main() -> None:
             ):
                 valid_dims = False
                 break
+            if fmt == "ci8" and (
+                raw_bytes < 128 or w % 16 != 0 or (w * h) % 16 != 0 or w * h != raw_bytes
+            ):
+                valid_dims = False
+                break
         if not valid_dims:
             continue
 
-        if fmt == "rgba16" and sym in has_multiblock_syms:
+        if fmt == "rgba16" and sym in mb_bad:
+            continue
+        if fmt == "ci8" and sym in has_multiblock_syms:
             continue
 
         base_stem = inc_rel.removesuffix(f".{fmt}.inc.c")
@@ -517,27 +810,76 @@ def main() -> None:
             opt_rel = f"{base_stem}.ci4.opt.inc.c"
             saved, tlut_words = convert_rgba16_to_ci4(inc_path, os.path.join(args.build_dir, opt_rel))
             conversions[sym] = ("rgba16->ci4", opt_rel, tlut_words)
+        elif fmt == "ci8":
+            pals = ci8_pals.get(sym, set())
+            if len(pals) != 1:
+                continue
+            pal_sym = next(iter(pals))
+            if pal_sym not in decl_by_sym:
+                continue
+            pal_inc_rel, pal_fmt = decl_by_sym[pal_sym]
+            if pal_fmt not in ("rgba16", "ia16"):
+                continue
+            pal_inc_path = os.path.join(args.build_dir, pal_inc_rel)
+            if not os.path.exists(pal_inc_path):
+                continue
+            opt_rel = f"{base_stem}.ci4.opt.inc.c"
+            saved, tlut_words = convert_ci8_to_ci4(inc_path, pal_inc_path, os.path.join(args.build_dir, opt_rel))
+            conversions[sym] = ("ci8->ci4", opt_rel, tlut_words)
+            ci8_chosen_pal[sym] = pal_sym
         else:
             continue
 
         total_saved += saved
         counts_by_conv[conversions[sym][0]] += 1
 
-    tlut_storage = "" if paired_mode else "static "
+    # Drop unused 256-entry TLUTs when every CI consumer under them was converted
+    pals_still_needed: set[str] = set()
+    for blob in combined_texts:
+        for gm in gfx_block_re.finditer(blob):
+            cur_pal: str | None = None
+            for entry in split_top_level_calls(gm.group(2)):
+                cm = re.match(r"^(gs(?:DP|SP)\w+)\((.*)\)$", entry.strip(), re.DOTALL)
+                if not cm:
+                    continue
+                cname, cargs = cm.group(1), split_args(cm.group(2))
+                if cname == "gsDPLoadTLUT_pal256" and cargs:
+                    cur_pal = cargs[0]
+                elif cname == "gsDPSetTextureLUT" and cargs and "G_TT_NONE" in cargs[0]:
+                    cur_pal = None
+                elif cname == "gsDPLoadTextureBlock" and len(cargs) >= 2 and "G_IM_FMT_CI" in cargs[1]:
+                    if cargs[0] not in conversions and cur_pal is not None:
+                        pals_still_needed.add(cur_pal)
+
+    dropped_pal256: set[str] = set()
+    for pal_sym in set(ci8_chosen_pal.values()):
+        if pal_sym in ext_refs or pal_sym in conversions or pal_sym in pals_still_needed:
+            continue
+        puses = all_uses.get(pal_sym, [])
+        if puses and all(m == "gsDPLoadTLUT_pal256" for m, _ in puses) and token_counts[pal_sym] == 1 + len(puses):
+            pal_inc_rel, _ = decl_by_sym[pal_sym]
+            pal_inc_path = os.path.join(args.build_dir, pal_inc_rel)
+            if os.path.exists(pal_inc_path):
+                dropped_pal256.add(pal_sym)
+                total_saved += len(read_words(pal_inc_path)) * 8
+                counts_by_conv["tlut256_dropped"] += 1
 
     def replace_decl(m: re.Match) -> str:
         full_decl, sym, inc_rel, _fmt = m.groups()
+        if sym in dropped_pal256:
+            return f"/* 4MB ci4: dropped unused {sym} */"
         if sym not in conversions:
             return full_decl
         _kind, opt_rel, tlut_words = conversions[sym]
         new_decl = full_decl.replace(inc_rel, opt_rel)
         if tlut_words is not None:
             tlut_hex = ", ".join(f"0x{w:016X}" for w in tlut_words)
-            tlut_def = f"{tlut_storage}u64 {sym}_tlut[4] = {{ {tlut_hex} }};\n\n"
+            storage = "" if (paired_mode or sym in allow_ext_tlut) else "static "
+            tlut_def = f"{storage}u64 {sym}_tlut[4] = {{ {tlut_hex} }};\n\n"
             return tlut_def + new_decl
         return new_decl
 
-    rewriter = make_gfx_rewriter(conversions)
+    rewriter = make_gfx_rewriter(conversions, dropped_pal256, extern_ci4_syms, seg_ci8_groups)
     local_dir = os.path.dirname(args.in_c)
 
     tex_src = inc_re.sub(replace_decl, tex_src)
@@ -547,29 +889,47 @@ def main() -> None:
     tlut_syms = [
         sym for sym, (_k, _opt, tw) in sorted(conversions.items()) if tw is not None
     ]
+    exported_tlut_syms = [
+        sym for sym in tlut_syms if (paired_mode or sym in allow_ext_tlut)
+    ]
+    internal_tlut_syms = [
+        sym for sym in tlut_syms if sym not in exported_tlut_syms
+    ]
     h_inc = f'#include "{rel_dir}/{header_name}"'
+
+    if args.tlut_header_out:
+        os.makedirs(os.path.dirname(args.tlut_header_out), exist_ok=True)
+        with open(args.tlut_header_out, "w", encoding="utf-8", newline="\n") as hf:
+            hf.write("/* Auto-generated 4MB CI4 TLUT declarations */\n")
+            for sym in exported_tlut_syms:
+                hf.write(f"extern u64 {sym}_tlut[4];\n")
+
     if paired_mode:
         tlut_hdr_inc = args.tlut_header_inc
-        if args.tlut_header_out:
-            os.makedirs(os.path.dirname(args.tlut_header_out), exist_ok=True)
-            with open(args.tlut_header_out, "w", encoding="utf-8", newline="\n") as hf:
-                hf.write("/* Auto-generated 4MB CI4 TLUT declarations */\n")
-                for sym in tlut_syms:
-                    hf.write(f"extern u64 {sym}_tlut[4];\n")
-        if tlut_hdr_inc and tlut_syms:
+        if tlut_hdr_inc and exported_tlut_syms:
             tex_src = tex_src.replace(h_inc, f'{h_inc}\n#include "{tlut_hdr_inc}"', 1)
 
         dl_src = gfx_block_re.sub(rewriter, dl_src)
         dl_src = rewrite_local_includes(dl_src, local_dir, rel_dir)
-        if tlut_hdr_inc and tlut_syms:
+        if tlut_hdr_inc and exported_tlut_syms:
             dl_src = dl_src.replace(h_inc, f'{h_inc}\n#include "{tlut_hdr_inc}"', 1)
 
         os.makedirs(os.path.dirname(args.dl_out_c), exist_ok=True)
         with open(args.dl_out_c, "w", encoding="utf-8", newline="\n") as df:
             df.write(dl_src)
-    elif tlut_syms:
-        tlut_fwd_decls = "\n".join(f"static u64 {sym}_tlut[4];" for sym in tlut_syms)
-        tex_src = tex_src.replace(h_inc, f"{h_inc}\n\n{tlut_fwd_decls}", 1)
+    else:
+        header_additions: list[str] = []
+        if args.tlut_header_inc and extern_ci4_syms:
+            header_additions.append(f'#include "{args.tlut_header_inc}"')
+        if internal_tlut_syms:
+            header_additions.extend(f"static u64 {sym}_tlut[4];" for sym in internal_tlut_syms)
+        if exported_tlut_syms:
+            header_additions.extend(f"extern u64 {sym}_tlut[4];" for sym in exported_tlut_syms)
+        for seg_tlut_sym, seg_words in seg_tlut_defs:
+            seg_hex = ", ".join(f"0x{w:016X}" for w in seg_words)
+            header_additions.append(f"static u64 {seg_tlut_sym}[64] = {{\n    {seg_hex}\n}};")
+        if header_additions:
+            tex_src = tex_src.replace(h_inc, h_inc + "\n\n" + "\n".join(header_additions), 1)
 
     os.makedirs(os.path.dirname(args.out_c), exist_ok=True)
     with open(args.out_c, "w", encoding="utf-8", newline="\n") as f:

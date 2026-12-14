@@ -336,9 +336,14 @@ void LifeMeter_Draw(PlayState* play) {
 
         if (temp != heartTex) {
             temp = heartTex;
+#if MM_4MB_MODE
+            gDPLoadTextureBlock_4b(OVERLAY_DISP++, heartTex, G_IM_FMT_IA, 16, 16, 0, G_TX_NOMIRROR | G_TX_WRAP,
+                                   G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#else
             gDPLoadTextureBlock(OVERLAY_DISP++, heartTex, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
                                 G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                 G_TX_NOLOD, G_TX_NOLOD);
+#endif
         }
 
         if (i != fullHeartCount) {

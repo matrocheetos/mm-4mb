@@ -728,11 +728,32 @@ $(BUILD_DIR)/assets/objects/object_mag/object_mag.o: $(BUILD_DIR)/assets/objects
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-MM4MB_OPT_FLAGS_gameplay_keep := --allow-ext-tlut gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+$(BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c: $(EXTRACTED_DIR)/assets/interface/parameter_static/parameter_static.c $(filter $(BUILD_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_param.py tools/mm4mb_opt_gameplay_keep.py
+	$(PYTHON) tools/mm4mb_opt_param.py --in-c $< --build-dir $(BUILD_DIR)/assets/interface/parameter_static --out-c $@ --rel-dir assets/interface/parameter_static
+
+$(BUILD_DIR)/assets/interface/parameter_static/parameter_static.o: $(BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c $(filter $(BUILD_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT))
+	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/interface/parameter_static $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
+	$(OBJCOPY_BIN)
+	$(RM_MDEBUG)
+
+MM4MB_OPT_FLAGS_gameplay_keep := --allow-ext-tlut gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex,gameplay_keep_Tex_052940,gameplay_keep_Tex_02CC30 --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h --force-i4 gEffWaterRippleTex,gEffShockwaveTex,gameplay_keep_Tex_014570 --stub-unused gameplay_keep_Tex_029EF8,gameplay_keep_Tex_032310,gameplay_keep_Tex_0357B0,gameplay_keep_Tex_04F2C0,gameplay_keep_Tex_053140,gameplay_keep_Tex_0643D0,gameplay_keep_Tex_067BD0,gameplay_keep_Tex_0683D0,gameplay_keep_Tex_08D3E0,gRecoveryHeartTex,gBombTex,gArrowTex,gHeartContainerTex --seg-batch gEffEnemyDeathFlameDL:0x08000000:i8_to_i4:-:gEffEnemyDeathFlame1Tex,gEffEnemyDeathFlame2Tex,gEffEnemyDeathFlame3Tex,gEffEnemyDeathFlame4Tex,gEffEnemyDeathFlame5Tex,gEffEnemyDeathFlame6Tex,gEffEnemyDeathFlame7Tex,gEffEnemyDeathFlame8Tex,gEffEnemyDeathFlame9Tex,gEffEnemyDeathFlame10Tex --seg-batch gEffBombExplosion1DL,gEffBombExplosion2DL:0x08000000:ia16_to_ia8:-:gEffBombExplosion1Tex,gEffBombExplosion2Tex,gEffBombExplosion3Tex,gEffBombExplosion4Tex,gEffBombExplosion5Tex,gEffBombExplosion6Tex,gEffBombExplosion7Tex,gEffBombExplosion8Tex --seg-batch gEffWaterSplashDL:0x08000000:i8_to_i4:-:gEffWaterSplash1Tex,gEffWaterSplash2Tex,gEffWaterSplash3Tex,gEffWaterSplash4Tex,gEffWaterSplash5Tex,gEffWaterSplash6Tex,gEffWaterSplash7Tex,gEffWaterSplash8Tex --seg-batch gEffFireFootprintDL:0x08000000:ia8_to_ia4:-:gEffFireFootprint1Tex,gEffFireFootprint2Tex,gEffFireFootprint3Tex,gEffFireFootprint4Tex,gEffFireFootprint5Tex,gEffFireFootprint6Tex,gEffFireFootprint7Tex,gEffFireFootprint8Tex --seg-batch gEffStoneDL:0x08000000:ia8_to_ia4:-:gEffStone1Tex,gEffStone2Tex,gEffStone3Tex,gEffStone4Tex,gEffStone5Tex,gEffStone6Tex,gEffStone7Tex,gEffStone8Tex --seg-batch gItemDropDL:0x08000000:rgba16_to_ci8:-:gDropRecoveryHeartTex,gDropBombTex,gDropBombchuTex,gDropUnknownPouchTex,gDropHeartPieceTex,gDropKeySmallTex,gDropMagicSmallTex,gDropDekuNutTex,gDropDekuStickTex,gDropMagicLargeTex,gDropArrows1Tex,gDropArrows2Tex,gDropArrows3Tex
 MM4MB_OPT_FLAGS_object_kanban := --extern-ci4 gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_kusa := --extern-ci4 gameplay_keep_Tex_052940 --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_trap := --extern-ci4 gameplay_keep_Tex_02CC30 --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_zo := --extern-i4 gEffShockwaveTex
+MM4MB_OPT_FLAGS_object_fish := --extern-i4 gEffShockwaveTex
+MM4MB_OPT_FLAGS_object_link_child := --seg-batch gLinkHumanHeadDL:0x08000000:ci8_to_ci4:gLinkHumanSkinTLUT:gLinkHumanEyesOpenTex,gLinkHumanEyesHalfTex,gLinkHumanEyesClosedTex,gLinkHumanEyesRightTex,gLinkHumanEyesLeftTex,gLinkHumanEyesUpTex,gLinkHumanEyesDownTex,gLinkHumanEyesWincingTex --seg-batch gLinkHumanHeadDL:0x09000000:ci8_to_ci4:gLinkHumanMouthTLUT:gLinkHumanMouthClosedTex,gLinkHumanMouthHalfTex,gLinkHumanMouthOpenTex,gLinkHumanMouthSmileTex
+MM4MB_OPT_FLAGS_object_link_zora := --seg-batch gLinkZoraHeadDL:0x08000000:ci8_to_ci4:gLinkZoraSkinTLUT:gLinkZoraEyesOpenTex,gLinkZoraEyesHalfTex,gLinkZoraEyesClosedTex,gLinkZoraEyesRightTex,gLinkZoraEyesLeftTex,gLinkZoraEyesUpTex,gLinkZoraEyesDownTex,gLinkZoraEyesWincingTex --seg-batch gLinkZoraHeadDL:0x09000000:ci8_to_ci4:gLinkZoraSkinTLUT:gLinkZoraMouthClosedTex,gLinkZoraMouthHalfTex,gLinkZoraMouthOpenTex,gLinkZoraMouthSmileTex
+MM4MB_OPT_FLAGS_object_link_goron := --seg-batch gLinkGoronHeadDL:0x08000000:ci8_to_ci4:gLinkGoronSkinTLUT:gLinkGoronEyesOpenTex,gLinkGoronEyesHalfTex,gLinkGoronEyesClosedTex,gLinkGoronEyesSurprisedTex
 MM4MB_OPT_FLAGS_object_dai := --seg-group 0x08000000:object_dai_Tex_0107B0,object_dai_Tex_010FB0,object_dai_Tex_0117B0,object_dai_Tex_011FB0,object_dai_Tex_0127B0
 MM4MB_OPT_FLAGS_object_zog := --seg-group 0x08000000:object_zog_Tex_024750,object_zog_Tex_024F50,object_zog_Tex_025750 --seg-group 0x09000000:object_zog_Tex_025F50,object_zog_Tex_026750
 MM4MB_OPT_FLAGS_object_bal := --seg-group 0x08000000:gTingleEyeOpenTex,gTingleEyeClosedTex
+MM4MB_OPT_FLAGS_object_obj_tokeidai := --stub-unused gClockTowerUnusedBrickTex
+MM4MB_OPT_FLAGS_object_ani := --seg-batch gAniHeadDL:0x08000000:ci8_to_ci4:gAniEyeTLUT:gAniOpenEyeTex,gAniClosingEyeTex,gAniClosedEyeTex
+MM4MB_OPT_FLAGS_object_stk := --stub-unused gSkullKidUnusedMajorasMaskEyeTex,gSkullKidUnusedEye2Tex
+MM4MB_OPT_FLAGS_object_um := --seg-batch object_um_DL_00E6A8:0x08000000:ci8_to_ci4:object_um_TLUT_0130D0:gUmCremiaEyeOpenTex,gUmCremiaEyeHalfTex,gUmCremiaEyeClosedTex,gUmCremiaEyeHappyTex,gUmCremiaEyeAngryTex,gUmCremiaEyeSadTex --seg-batch object_um_DL_00E6A8:0x09000000:ci8_to_ci4:object_um_TLUT_0130D0:gUmMouthNormalTex,gUmMouthHappyTex,gUmMouthFrownTex,gUmMouthHangingOpenTex
+MM4MB_OPT_FLAGS_gameplay_field_keep := --allow-ext-tlut gameplay_field_keep_Tex_008A90 --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_object_wood02 := --extern-ci4 gameplay_field_keep_Tex_008A90 --tlut-header-inc assets/objects/gameplay_field_keep/gameplay_field_keep_4mb_tluts.h
 
 define MM4MB_OPT_OBJ_RULE
 $$(BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h $$(filter $$(BUILD_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
@@ -745,8 +766,11 @@ $$(BUILD_DIR)/assets/objects/$(1)/$(1).o: $$(BUILD_DIR)/assets/objects/$(1)/$(1)
 endef
 
 $(BUILD_DIR)/assets/objects/object_kanban/object_kanban_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(BUILD_DIR)/assets/objects/object_kusa/object_kusa_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(BUILD_DIR)/assets/objects/object_trap/object_trap_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(BUILD_DIR)/assets/objects/object_wood02/object_wood02_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb.c
 
-$(foreach obj,gameplay_keep gameplay_field_keep object_link_child object_obj_tokeidai object_dog object_fall object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn object_box object_syokudai object_tokei_turret object_kibako object_lodmoon object_pst object_wdor01 object_wdor02 object_wdor03 object_wdor04 object_niw object_f52_obj object_cs object_tokei_step object_an1 object_dai object_in2 object_boj object_an2 object_toryo object_sth object_ka object_bal object_dmask object_zog object_mamenoki object_tsubo object_kumo30 object_dor01 object_rb object_lbfshot object_pr object_gi_shield_2 object_zo object_taru object_tanron4 object_gi_zoramask object_crow object_gs object_rr object_sek object_obj_yasi object_kanban,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
+$(foreach obj,gameplay_keep gameplay_field_keep object_link_child object_link_zora object_link_goron object_link_nuts object_link_boy object_obj_tokeidai object_dog object_fall object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn object_box object_syokudai object_tokei_turret object_kibako object_lodmoon object_pst object_wdor01 object_wdor02 object_wdor03 object_wdor04 object_niw object_f52_obj object_cs object_tokei_step object_an1 object_dai object_in2 object_boj object_an2 object_toryo object_sth object_ka object_bal object_dmask object_zog object_mamenoki object_tsubo object_kumo30 object_dor01 object_rb object_lbfshot object_pr object_gi_shield_2 object_zo object_taru object_tanron4 object_gi_zoramask object_crow object_gs object_rr object_sek object_obj_yasi object_kanban object_kusa object_trap object_fish object_bombiwa object_ani object_um object_ikana_obj object_stk object_wood02 object_moonend object_kaizoku_obj object_al object_ha object_fsn object_snowman object_ma2 object_dt object_keikoku_obj object_dekubaba object_tsn object_and object_nb object_uch object_horse_link_child object_jso object_dnj object_ikn_demo object_dodongo object_bai object_thiefbird object_icefloe object_moonston object_ge1 object_yb object_slime object_bb object_rat object_bat object_oF1d_map,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
 
 define MM4MB_OPT_SCENE_RULE
 $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.h $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
@@ -766,7 +790,7 @@ $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00.o: $$(BUILD_DIR)/assets/scenes/$(1
 	$$(RM_MDEBUG)
 endef
 
-$(foreach sc,Z2_CLOCKTOWER Z2_TOWN Z2_30GYOSON,$(eval $(call MM4MB_OPT_SCENE_RULE,$(sc))))
+$(foreach sc,Z2_CLOCKTOWER Z2_TOWN Z2_30GYOSON Z2_00KEIKOKU,$(eval $(call MM4MB_OPT_SCENE_RULE,$(sc))))
 
 $(BUILD_DIR)/src/code/mm4mb_scene_obj_table.inc.c: include/tables/scene_table.h include/tables/object_table.h tools/mm4mb_scene_obj_table.py
 	$(PYTHON) tools/mm4mb_scene_obj_table.py --scene-table include/tables/scene_table.h --object-table include/tables/object_table.h --scenes-dir $(EXTRACTED_DIR)/assets/scenes --objects-dir $(EXTRACTED_DIR)/assets/objects --out $@

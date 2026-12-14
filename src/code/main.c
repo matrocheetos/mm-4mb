@@ -3,6 +3,8 @@
 
 #pragma increment_block_number "n64-us:128"
 
+#include "mm4mb_config.h"
+
 // Variables are put before most headers as a hacky way to bypass bss reordering
 OSMesgQueue sSerialEventQueue;
 OSMesg sSerialMsgBuf[1];
@@ -12,7 +14,9 @@ struct IrqMgrClient sIrqClient;
 OSMesgQueue sIrqMgrMsgQueue;
 OSMesg sIrqMgrMsgBuf[60];
 OSThread gGraphThread;
+#if !MM_4MB_DISABLE_HIRES
 STACK(sGraphStack, 0x1800);
+#endif
 STACK(sSchedStack, 0x600);
 STACK(sAudioStack, 0x800);
 STACK(sPadMgrStack, 0x500);
@@ -28,6 +32,9 @@ struct PadMgr gPadMgr;
 
 #include "audiomgr.h"
 #include "buffers.h"
+#if MM_4MB_DISABLE_HIRES
+#define sGraphStack gLoBuffer.graphStack
+#endif
 #include "CIC6105.h"
 #include "fault.h"
 #include "idle.h"

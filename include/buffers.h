@@ -22,6 +22,7 @@ typedef struct {
 #if MM_4MB_DEMAND_PICTO
     u8 effectContextBuf[0x3980] ALIGNED(16);
 #endif
+    STACK(graphStack, 0x1800) ALIGNED(16);
 } BufferLow;
 
 static_assert(0x80000500 + sizeof(BufferLow) <= 0x8007F000, "BufferLow overflows into makerom!");

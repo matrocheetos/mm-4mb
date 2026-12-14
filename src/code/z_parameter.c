@@ -4042,6 +4042,26 @@ void Interface_SetOrthoView(InterfaceContext* interfaceCtx) {
     View_ApplyOrthoToOverlay(&interfaceCtx->view);
 }
 
+#if MM_4MB_MODE
+static Gfx* Interface_DrawTexRectIA4_DropShadow(Gfx* gfx, TexturePtr texture, s16 textureWidth, s16 textureHeight,
+                                                s16 rectLeft, s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx,
+                                                u16 dtdy, s16 r, s16 g, s16 b, s16 a) {
+    s16 dropShadowAlpha = (a > 100) ? 100 : a;
+
+    gDPPipeSync(gfx++);
+    gDPSetPrimColor(gfx++, 0, 0, 0, 0, 0, dropShadowAlpha);
+    gDPLoadTextureBlock_4b(gfx++, texture, G_IM_FMT_IA, textureWidth, textureHeight, 0, G_TX_NOMIRROR | G_TX_WRAP,
+                           G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    gSPTextureRectangle(gfx++, (rectLeft + 2) * 4, (rectTop + 2) * 4, (rectLeft + rectWidth + 2) * 4,
+                        (rectTop + rectHeight + 2) * 4, G_TX_RENDERTILE, 0, 0, dsdx, dtdy);
+    gDPPipeSync(gfx++);
+    gDPSetPrimColor(gfx++, 0, 0, r, g, b, a);
+    gSPTextureRectangle(gfx++, rectLeft * 4, rectTop * 4, (rectLeft + rectWidth) * 4, (rectTop + rectHeight) * 4,
+                        G_TX_RENDERTILE, 0, 0, dsdx, dtdy);
+    return gfx;
+}
+#endif
+
 void Interface_DrawItemButtons(PlayState* play) {
     static TexturePtr sCUpLabelTextures[LANGUAGE_MAX] = {
         gTatlCUpENGTex, // LANGUAGE_JPN
@@ -4078,10 +4098,17 @@ void Interface_DrawItemButtons(PlayState* play) {
     gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
 
     // B Button Color & Texture
+#if MM_4MB_MODE
+    OVERLAY_DISP = Interface_DrawTexRectIA4_DropShadow(
+        OVERLAY_DISP, gButtonBackgroundTex, 32, 32, sBCButtonXPositions[EQUIP_SLOT_B],
+        sBCButtonYPositions[EQUIP_SLOT_B], sBCButtonSizes[EQUIP_SLOT_B], sBCButtonSizes[EQUIP_SLOT_B],
+        sBCButtonScales[EQUIP_SLOT_B] * 2, sBCButtonScales[EQUIP_SLOT_B] * 2, 100, 255, 120, interfaceCtx->bAlpha);
+#else
     OVERLAY_DISP = Gfx_DrawTexRectIA8_DropShadow(
         OVERLAY_DISP, gButtonBackgroundTex, 32, 32, sBCButtonXPositions[EQUIP_SLOT_B],
         sBCButtonYPositions[EQUIP_SLOT_B], sBCButtonSizes[EQUIP_SLOT_B], sBCButtonSizes[EQUIP_SLOT_B],
         sBCButtonScales[EQUIP_SLOT_B] * 2, sBCButtonScales[EQUIP_SLOT_B] * 2, 100, 255, 120, interfaceCtx->bAlpha);
+#endif
     gDPPipeSync(OVERLAY_DISP++);
 
     // C-Left Button Color & Texture
@@ -4169,10 +4196,17 @@ void Interface_DrawItemButtons(PlayState* play) {
             } else { // EQUIP_SLOT_C_RIGHT
                 gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 240, 0, interfaceCtx->cRightAlpha);
             }
+#if MM_4MB_MODE
+            OVERLAY_DISP = Gfx_DrawTexRect4b(OVERLAY_DISP, ((u8*)gButtonBackgroundTex + (((32 * 32) / 2) * (temp + 1))),
+                                             G_IM_FMT_IA, 32, 32, sBCButtonXPositions[temp], sBCButtonYPositions[temp],
+                                             sBCButtonSizes[temp], sBCButtonSizes[temp], G_TX_NOMIRROR | G_TX_WRAP,
+                                             G_TX_NOMASK, 0, sBCButtonScales[temp] * 2, sBCButtonScales[temp] * 2);
+#else
             OVERLAY_DISP =
                 Gfx_DrawTexRectIA8(OVERLAY_DISP, ((u8*)gButtonBackgroundTex + ((32 * 32) * (temp + 1))), 32, 32,
                                    sBCButtonXPositions[temp], sBCButtonYPositions[temp], sBCButtonSizes[temp],
                                    sBCButtonSizes[temp], sBCButtonScales[temp] * 2, sBCButtonScales[temp] * 2);
+#endif
         }
     }
 
@@ -4443,7 +4477,11 @@ void Interface_DrawAButton(PlayState* play) {
     gSPVertex(OVERLAY_DISP++, &interfaceCtx->actionVtx[4], 4, 0);
     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 0, 0, 0, aAlpha);
 
+#if MM_4MB_MODE
+    OVERLAY_DISP = Gfx_DrawTexQuad4b(OVERLAY_DISP, gButtonBackgroundTex, G_IM_FMT_IA, 32, 32, 0);
+#else
     OVERLAY_DISP = Gfx_DrawTexQuadIA8(OVERLAY_DISP, gButtonBackgroundTex, 32, 32, 0);
+#endif
 
     // Draw A Button Colored
     gDPPipeSync(OVERLAY_DISP++);
@@ -6087,9 +6125,16 @@ void Interface_DrawTimers(PlayState* play) {
             gDPPipeSync(OVERLAY_DISP++);
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, 255);
             gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 0);
+#if MM_4MB_MODE
+            OVERLAY_DISP = Gfx_DrawTexRect4b(OVERLAY_DISP, gTimerClockIconTex, G_IM_FMT_IA, 16, 16,
+                                             ((void)0, gSaveContext.timerX[sTimerId]),
+                                             ((void)0, gSaveContext.timerY[sTimerId]) + 2, 16, 16,
+                                             G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, 0, 1 << 10, 1 << 10);
+#else
             OVERLAY_DISP =
                 Gfx_DrawTexRectIA8(OVERLAY_DISP, gTimerClockIconTex, 16, 16, ((void)0, gSaveContext.timerX[sTimerId]),
                                    ((void)0, gSaveContext.timerY[sTimerId]) + 2, 16, 16, 1 << 10, 1 << 10);
+#endif
             gDPPipeSync(OVERLAY_DISP++);
             gDPSetCombineLERP(OVERLAY_DISP++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, PRIMITIVE, TEXEL0,
                               0, PRIMITIVE, 0);
@@ -6254,9 +6299,15 @@ void Interface_DrawMinigameIcons(PlayState* play) {
         // Carrots rendering if the action corresponds to riding a horse
         if (interfaceCtx->aButtonDoActionDelayed == DO_ACTION_FASTER) {
             // Load Carrot Icon
+#if MM_4MB_MODE
+            gDPLoadTextureBlock(OVERLAY_DISP++, gCarrotIconTex, G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 16, 0,
+                                G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
+                                G_TX_NOLOD, G_TX_NOLOD);
+#else
             gDPLoadTextureBlock(OVERLAY_DISP++, gCarrotIconTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 16, 16, 0,
                                 G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                 G_TX_NOLOD, G_TX_NOLOD);
+#endif
 
             rectX = 110;
             rectY = (interfaceCtx->minigameState != MINIGAME_STATE_NONE) ? 200 : 56;
@@ -6291,9 +6342,15 @@ void Interface_DrawMinigameIcons(PlayState* play) {
             if (gSaveContext.save.entrance == ENTRANCE(WATERFALL_RAPIDS, 1)) {
                 gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->bAlpha);
                 gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 255);
+#if MM_4MB_MODE
+                gDPLoadTextureBlock(OVERLAY_DISP++, gBeaverRingIconTex, G_IM_FMT_RGBA, G_IM_SIZ_16b, 24, 16, 0,
+                                    G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
+                                    G_TX_NOLOD, G_TX_NOLOD);
+#else
                 gDPLoadTextureBlock(OVERLAY_DISP++, gBeaverRingIconTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 24, 16, 0,
                                     G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                     G_TX_NOLOD, G_TX_NOLOD);
+#endif
             } else if (play->sceneId == SCENE_DOUJOU) {
                 gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 140, 50, interfaceCtx->bAlpha);
                 gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 255);
@@ -6457,8 +6514,13 @@ void Interface_Draw(PlayState* play) {
         gDPSetEnvColor(OVERLAY_DISP++, sRupeeCounterIconEnvColors[CUR_UPG_VALUE(UPG_WALLET)].r,
                        sRupeeCounterIconEnvColors[CUR_UPG_VALUE(UPG_WALLET)].g,
                        sRupeeCounterIconEnvColors[CUR_UPG_VALUE(UPG_WALLET)].b, 255);
+#if MM_4MB_MODE
+        OVERLAY_DISP = Gfx_DrawTexRect4b(OVERLAY_DISP, gRupeeCounterIconTex, G_IM_FMT_IA, 16, 16, 26, 206, 16, 16,
+                                         G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, 0, 1 << 10, 1 << 10);
+#else
         OVERLAY_DISP =
             Gfx_DrawTexRectIA8(OVERLAY_DISP, gRupeeCounterIconTex, 16, 16, 26, 206, 16, 16, 1 << 10, 1 << 10);
+#endif
 
         switch (play->sceneId) {
             case SCENE_INISIE_N:
@@ -6471,8 +6533,14 @@ void Interface_Draw(PlayState* play) {
                     gDPPipeSync(OVERLAY_DISP++);
                     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 200, 230, 255, interfaceCtx->magicAlpha);
                     gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 20, 255);
+#if MM_4MB_MODE
+                    OVERLAY_DISP =
+                        Gfx_DrawTexRect4b(OVERLAY_DISP, gSmallKeyCounterIconTex, G_IM_FMT_IA, 16, 16, 26, 190, 16, 16,
+                                          G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, 0, 1 << 10, 1 << 10);
+#else
                     OVERLAY_DISP = Gfx_DrawTexRectIA8(OVERLAY_DISP, gSmallKeyCounterIconTex, 16, 16, 26, 190, 16, 16,
                                                       1 << 10, 1 << 10);
+#endif
 
                     // Small Key Counter
                     gDPPipeSync(OVERLAY_DISP++);
@@ -6525,9 +6593,15 @@ void Interface_Draw(PlayState* play) {
                 gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
                 gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->magicAlpha);
                 gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 255);
+#if MM_4MB_MODE
+                gDPLoadTextureBlock(OVERLAY_DISP++, gGoldSkulltulaCounterIconTex, G_IM_FMT_RGBA, G_IM_SIZ_16b, 24, 24,
+                                    0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
+                                    G_TX_NOLOD, G_TX_NOLOD);
+#else
                 gDPLoadTextureBlock(OVERLAY_DISP++, gGoldSkulltulaCounterIconTex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 24, 24,
                                     0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                     G_TX_NOLOD, G_TX_NOLOD);
+#endif
                 gSPTextureRectangle(OVERLAY_DISP++, 20 << 2, 187 << 2, 44 << 2, 205 << 2, G_TX_RENDERTILE, 0, 0,
                                     1 << 10, 1 << 10);
 

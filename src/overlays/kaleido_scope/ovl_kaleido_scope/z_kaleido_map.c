@@ -245,11 +245,27 @@ void KaleidoScope_DrawDungeonMap(PlayState* play) {
                         sStrayFairyIconTimer = 34;
                     }
 
+#if MM_4MB_MODE
+                    if ((sStrayFairyIconIndex & 1) == 0) {
+                        gDPLoadTextureBlock(POLY_OPA_DISP++,
+                                            sStrayFairyIconTextures[((void)0, gSaveContext.dungeonSceneSharedIndex)]
+                                                                   [sStrayFairyIconIndex],
+                                            G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 24, 0, G_TX_MIRROR | G_TX_WRAP,
+                                            G_TX_NOMIRROR | G_TX_WRAP, 5, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+                    } else {
+                        gDPLoadTextureBlock(POLY_OPA_DISP++,
+                                            sStrayFairyIconTextures[((void)0, gSaveContext.dungeonSceneSharedIndex)]
+                                                                   [sStrayFairyIconIndex],
+                                            G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 24, 0, G_TX_MIRROR | G_TX_WRAP,
+                                            G_TX_NOMIRROR | G_TX_WRAP, 5, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+                    }
+#else
                     gDPLoadTextureBlock(
                         POLY_OPA_DISP++,
                         sStrayFairyIconTextures[((void)0, gSaveContext.dungeonSceneSharedIndex)][sStrayFairyIconIndex],
                         G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 24, 0, G_TX_MIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 5,
                         G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#endif
                     gSPTextureRectangle(POLY_OPA_DISP++, 54 << 2, 140 << 2, 86 << 2, 164 << 2, G_TX_RENDERTILE,
                                         sStrayFairyIconRectS[sStrayFairyIconIndex], 0, 1 << 10, 1 << 10);
 

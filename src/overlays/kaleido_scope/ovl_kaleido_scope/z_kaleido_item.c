@@ -262,7 +262,11 @@ void KaleidoScope_DrawItemSelect(PlayState* play) {
         if (GET_CUR_FORM_BTN_ITEM(i + 1) != ITEM_NONE) {
             if (GET_CUR_FORM_BTN_SLOT(i + 1) < ITEM_NUM_SLOTS) {
                 gSPVertex(POLY_OPA_DISP++, &pauseCtx->itemVtx[j], 4, 0);
+#if MM_4MB_MODE
+                POLY_OPA_DISP = Gfx_DrawTexQuad4b(POLY_OPA_DISP, gEquippedItemOutlineTex, G_IM_FMT_IA, 32, 32, 0);
+#else
                 POLY_OPA_DISP = Gfx_DrawTexQuadIA8(POLY_OPA_DISP, gEquippedItemOutlineTex, 32, 32, 0);
+#endif
             }
         }
     }

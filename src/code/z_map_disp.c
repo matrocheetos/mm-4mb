@@ -511,10 +511,12 @@ void MapDisp_Init(PlayState* play) {
     if (!Map_IsInBossScene(play)) {
         sSceneNumRooms = play->roomList.count;
     }
-    sMapDisp.texBuff0 = THA_AllocTailAlign16(&play->state.tha, 0x4000);
 #if MM_4MB_MODE
+    /* Max uncompressed map_grand_static sprite in sMapGrandStaticInfo is 96x85 I4 = 4,080 B */
+    sMapDisp.texBuff0 = THA_AllocTailAlign16(&play->state.tha, 0x1000);
     sMapDisp.texBuff1 = sMapDisp.texBuff0;
 #else
+    sMapDisp.texBuff0 = THA_AllocTailAlign16(&play->state.tha, 0x4000);
     sMapDisp.texBuff1 = THA_AllocTailAlign16(&play->state.tha, 0x4000);
 #endif
     MapDisp_AwaitGameplayDangeonKeep(play);

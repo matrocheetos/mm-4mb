@@ -273,9 +273,14 @@ void EnGakufu_Draw(Actor* thisx, PlayState* play) {
 
         MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, play->state.gfxCtx);
         gDPSetTextureLUT(POLY_XLU_DISP++, G_TT_NONE);
+#if MM_4MB_MODE
+        gDPLoadTextureBlock_4b(POLY_XLU_DISP++, sOcarinaBtnWallTextures[this->buttonIndex[i]], G_IM_FMT_IA, 16, 16, 0,
+                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, 4, 4, G_TX_NOLOD, G_TX_NOLOD);
+#else
         gDPLoadTextureBlock(POLY_XLU_DISP++, sOcarinaBtnWallTextures[this->buttonIndex[i]], G_IM_FMT_IA, G_IM_SIZ_8b,
                             16, 16, 0, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, 4, 4, G_TX_NOLOD,
                             G_TX_NOLOD);
+#endif
 
         if (this->buttonIndex[i] == OCARINA_BTN_A) {
             gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 80, 150, 255, 200);

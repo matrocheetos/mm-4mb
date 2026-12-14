@@ -204,7 +204,17 @@ void Map_Init(PlayState* play) {
     MapDisp_SwapRooms(play->roomCtx.curRoom.num);
     interfaceCtx->unk_278 = -1;
     interfaceCtx->dungeonSceneIndex = -1;
+#if MM_4MB_MODE
+    if (Map_IsInDungeonOrBossScene(play)) {
+        interfaceCtx->mapSegment = THA_AllocTailAlign16(&play->state.tha, 0x1000);
+    } else {
+        static u64 sOverworldDummyMapSeg[2] = { 0 };
+
+        interfaceCtx->mapSegment = (u8*)sOverworldDummyMapSeg;
+    }
+#else
     interfaceCtx->mapSegment = THA_AllocTailAlign16(&play->state.tha, 0x1000);
+#endif
 
     //! This block does pretty much nothing, as z_map_exp.c and other map systems were heavily rewritten after OoT to no
     //! longer need mapIndex to retrieve minimap data.

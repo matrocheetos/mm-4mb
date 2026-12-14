@@ -1513,8 +1513,15 @@ void FileSelect_DrawFileInfo(GameState* thisx, s16 fileIndex) {
             }
 
             gSPVertex(POLY_OPA_DISP++, &this->windowContentVtx[D_80814654[fileIndex] + 0x68 + vtxOffset], 4, 0);
+#if MM_4MB_MODE
+            gDPLoadTextureBlock_4b(POLY_OPA_DISP++, sHeartTextures[heartType][quarterHeartCount], G_IM_FMT_IA, 0x10,
+                                   0x10, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
+                                   G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+            gSP1Quadrangle(POLY_OPA_DISP++, 0, 2, 3, 1, 0);
+#else
             POLY_OPA_DISP =
                 FileSelect_DrawTexQuadIA8(POLY_OPA_DISP, sHeartTextures[heartType][quarterHeartCount], 0x10, 0x10, 0);
+#endif
         }
 
         gDPPipeSync(POLY_OPA_DISP++);

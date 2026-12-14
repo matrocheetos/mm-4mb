@@ -703,15 +703,20 @@ void PreRender_ApplyFilters(PreRender* this) {
     }
 }
 
+#if !MM_4MB_MODE
 SlowlyMgr sSlowlyMgr;
 s32 sSlowlyRunning;
 StackEntry sSlowlyStackInfo;
 STACK(sSlowlyStack, 0x1000);
+#endif
 
 /**
  * Initializes `PreRender_ApplyFilters` onto a new "slowly" thread
  */
 void PreRender_ApplyFiltersSlowlyInit(PreRender* this) {
+#if MM_4MB_MODE
+    PreRender_ApplyFilters(this);
+#else
     if ((this->cvgSave != NULL) && (this->fbufSave != NULL)) {
         if (sSlowlyRunning) {
             StackCheck_Cleanup(&sSlowlyStackInfo);
@@ -723,17 +728,20 @@ void PreRender_ApplyFiltersSlowlyInit(PreRender* this) {
         Slowly_Init(&sSlowlyMgr, STACK_TOP(sSlowlyStack), (void*)PreRender_ApplyFilters, this, NULL);
         sSlowlyRunning = true;
     }
+#endif
 }
 
 /**
  * Destroys the "slowly" thread
  */
 void PreRender_ApplyFiltersSlowlyDestroy(PreRender* this) {
+#if !MM_4MB_MODE
     if (sSlowlyRunning) {
         StackCheck_Cleanup(&sSlowlyStackInfo);
         Slowly_Destroy(&sSlowlyMgr);
         sSlowlyRunning = false;
     }
+#endif
 }
 
 // Unused, likely since `PreRender_ApplyFilters` already handles NULL checks

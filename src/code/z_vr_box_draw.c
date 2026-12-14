@@ -1,4 +1,9 @@
 #include "global.h"
+#include "mm4mb_config.h"
+
+#if MM_4MB_COMPACT_SKYBOX
+#define SKYBOX_COMPACT_DL_STRIDE 40
+#endif
 
 Mtx* sSkyboxDrawMatrix;
 
@@ -50,12 +55,29 @@ void Skybox_Draw(SkyboxContext* skyboxCtx, GraphicsContext* gfxCtx, s16 skyboxId
     gDPSetTextureConvert(POLY_OPA_DISP++, G_TC_FILT);
 
     // Set skybox color
+#if MM_4MB_COMPACT_SKYBOX && MM_4MB_DYNAMIC_SKYBOX
+    gDPSetCombineLERP(POLY_OPA_DISP++, 0, 0, 0, TEXEL0, 0, 0, 0, 1, PRIMITIVE, ENVIRONMENT, COMBINED, ENVIRONMENT, 0, 0,
+                      0, COMBINED);
+#else
     gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL1, TEXEL0, PRIMITIVE_ALPHA, TEXEL0, TEXEL1, TEXEL0, PRIMITIVE, TEXEL0,
                       PRIMITIVE, ENVIRONMENT, COMBINED, ENVIRONMENT, 0, 0, 0, COMBINED);
+#endif
     gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, skyboxCtx->prim.r, skyboxCtx->prim.g, skyboxCtx->prim.b, blend);
     gDPSetEnvColor(POLY_OPA_DISP++, skyboxCtx->env.r, skyboxCtx->env.g, skyboxCtx->env.b, 0);
 
     // Draw each face
+#if MM_4MB_COMPACT_SKYBOX
+    gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (0 * SKYBOX_COMPACT_DL_STRIDE)); // -z face
+    gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (1 * SKYBOX_COMPACT_DL_STRIDE)); // +z face
+    gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (2 * SKYBOX_COMPACT_DL_STRIDE)); // -x face
+    gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (3 * SKYBOX_COMPACT_DL_STRIDE)); // +x face
+    gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (4 * SKYBOX_COMPACT_DL_STRIDE)); // +y face
+
+    if (skyboxId == SKYBOX_CUTSCENE_MAP) {
+        // Skip the bottom face unless in the cutscene map
+        gSPDisplayList(POLY_OPA_DISP++, ((Gfx*)skyboxCtx->dListBuf) + (5 * SKYBOX_COMPACT_DL_STRIDE)); // -y face
+    }
+#else
     gSPDisplayList(POLY_OPA_DISP++, &skyboxCtx->dListBuf[0]); // -z face
     gSPDisplayList(POLY_OPA_DISP++, &skyboxCtx->dListBuf[2]); // +z face
     gSPDisplayList(POLY_OPA_DISP++, &skyboxCtx->dListBuf[4]); // -x face
@@ -66,6 +88,7 @@ void Skybox_Draw(SkyboxContext* skyboxCtx, GraphicsContext* gfxCtx, s16 skyboxId
         // Skip the bottom face unless in the cutscene map
         gSPDisplayList(POLY_OPA_DISP++, &skyboxCtx->dListBuf[10]); // -y face
     }
+#endif
 
     gDPPipeSync(POLY_OPA_DISP++);
 

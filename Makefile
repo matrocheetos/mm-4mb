@@ -704,6 +704,22 @@ $(BUILD_DIR)/assets/%.o: $(EXTRACTED_DIR)/assets/%.c
 	$(RM_MDEBUG)
 
 ifeq ($(COMPILER),gcc)
+$(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_fine_static.c $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/skybox_clear_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
+	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(BUILD_DIR)/assets/misc/skyboxes --out-c $@
+
+$(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static.o: $(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
+	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/misc/skyboxes $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
+	$(OBJCOPY_BIN)
+	$(RM_MDEBUG)
+
+$(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_cloud_static.c $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/skybox_cloudy_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
+	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(BUILD_DIR)/assets/misc/skyboxes --out-c $@
+
+$(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static.o: $(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
+	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/misc/skyboxes $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
+	$(OBJCOPY_BIN)
+	$(RM_MDEBUG)
+
 $(BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c: $(EXTRACTED_DIR)/assets/objects/object_mag/object_mag.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c tools/mm4mb_opt_mag.py
 	$(PYTHON) tools/mm4mb_opt_mag.py --in-c $< --zelda-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c --mask-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c --zelda-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.ci8tlut.inc.c --mask-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.ci8tlut.inc.c --out-c $@
 

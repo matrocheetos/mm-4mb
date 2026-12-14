@@ -3,6 +3,169 @@
 #include "buffers.h"
 #include "mm4mb_config.h"
 
+#if MM_4MB_COMPACT_SKYBOX
+#define SKYBOX_COMPACT_DL_STRIDE 40
+#define SKYBOX_COMPACT_VTX_PER_FACE 9
+
+typedef struct SkyboxFaceParams {
+    /* 0x00 */ s32 xStart;
+    /* 0x04 */ s32 yStart;
+    /* 0x08 */ s32 zStart;
+    /* 0x0C */ s32 outerIncrVal;
+    /* 0x10 */ s32 innerIncrVal;
+} SkyboxFaceParams; // size = 0x14
+
+#define TC(x) ((s16)((x) * 32))
+
+static u32 sSkybox64TexOffsets[] = {
+    64 * 32 * 0, 64 * 32 * 1, 64 * 32 * 2, 64 * 32 * 3, 64 * 32 * 4, 64 * 32 * 4 + 64 * 64,
+};
+
+static s32 sSkybox64TexSCoords[] = {
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 2),
+};
+
+static s32 sSkybox64TexTCoordsXZ[] = {
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 2),
+};
+
+static s32 sSkybox64TexTCoords[] = {
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 0),
+};
+
+static SkyboxFaceParams sSkybox64FaceParams[] = {
+    { -64, 64, -64, 64, -64 }, { 64, 64, 64, -64, -64 }, { -64, 64, 64, -64, -64 },
+    { 64, 64, -64, 64, -64 },  { -64, 64, 64, 64, -64 }, { -64, -64, -64, 64, 64 },
+};
+
+s32 Skybox_CalculateFace64(SkyboxContext* skyboxCtx, Vtx* roomVtx, s32 roomVtxStartIndex, s32 xStart, s32 yStart,
+                           s32 zStart, s32 innerIncrVal, s32 outerIncrVal, s32 faceNum) {
+    s32 i;
+    s32 j;
+    s32 k;
+    s32 outerIncr;
+    s32 innerIncr;
+    s32 xPoints[3 * 3];
+    s32 yPoints[3 * 3];
+    s32 zPoints[3 * 3];
+    s32 tcS[3 * 3];
+    s32 tcT[3 * 3];
+    s32 l;
+    s32 m;
+
+    switch (faceNum) {
+        case 0:
+        case 1:
+            outerIncr = yStart;
+            for (i = 0, k = 0; i < 3; i++) {
+                innerIncr = xStart;
+                for (j = 0; j < 3; j++, k++) {
+                    zPoints[k] = zStart;
+                    xPoints[k] = innerIncr;
+                    yPoints[k] = outerIncr;
+                    tcS[k] = sSkybox64TexSCoords[j];
+                    tcT[k] = sSkybox64TexTCoords[i];
+                    innerIncr += innerIncrVal;
+                }
+                outerIncr += outerIncrVal;
+            }
+            break;
+
+        case 2:
+        case 3:
+            outerIncr = yStart;
+            for (i = 0, k = 0; i < 3; i++) {
+                innerIncr = zStart;
+                for (j = 0; j < 3; j++, k++) {
+                    xPoints[k] = xStart;
+                    yPoints[k] = outerIncr;
+                    zPoints[k] = innerIncr;
+                    tcS[k] = sSkybox64TexSCoords[j];
+                    tcT[k] = sSkybox64TexTCoords[i];
+                    innerIncr += innerIncrVal;
+                }
+                outerIncr += outerIncrVal;
+            }
+            break;
+
+        case 4:
+        case 5:
+            outerIncr = zStart;
+            for (i = 0, k = 0; i < 3; i++) {
+                innerIncr = xStart;
+                for (j = 0; j < 3; j++, k++) {
+                    yPoints[k] = yStart;
+                    xPoints[k] = innerIncr;
+                    zPoints[k] = outerIncr;
+                    tcS[k] = sSkybox64TexSCoords[j];
+                    tcT[k] = sSkybox64TexTCoordsXZ[i];
+                    innerIncr += innerIncrVal;
+                }
+                outerIncr += outerIncrVal;
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    skyboxCtx->gfx = ((Gfx*)skyboxCtx->dListBuf) + (faceNum * SKYBOX_COMPACT_DL_STRIDE);
+
+    for (i = 0; i < SKYBOX_COMPACT_VTX_PER_FACE; i++) {
+        roomVtx[roomVtxStartIndex + i].v.ob[0] = xPoints[i];
+        roomVtx[roomVtxStartIndex + i].v.ob[1] = yPoints[i];
+        roomVtx[roomVtxStartIndex + i].v.ob[2] = zPoints[i];
+        roomVtx[roomVtxStartIndex + i].v.flag = 0;
+        roomVtx[roomVtxStartIndex + i].v.tc[0] = tcS[i];
+        roomVtx[roomVtxStartIndex + i].v.tc[1] = tcT[i];
+        roomVtx[roomVtxStartIndex + i].v.cn[0] = 255;
+        roomVtx[roomVtxStartIndex + i].v.cn[1] = 0;
+        roomVtx[roomVtxStartIndex + i].v.cn[2] = 0;
+    }
+
+    gSPVertex(skyboxCtx->gfx++, &roomVtx[roomVtxStartIndex], SKYBOX_COMPACT_VTX_PER_FACE, 0);
+    roomVtxStartIndex += SKYBOX_COMPACT_VTX_PER_FACE;
+
+    gSPCullDisplayList(skyboxCtx->gfx++, 0, SKYBOX_COMPACT_VTX_PER_FACE - 1);
+
+    for (l = 0; l < 2; l++) {
+        s16 ult = ((faceNum == 4) || (faceNum == 5)) ? (l * 31) : 0;
+        s32 texH = ((faceNum == 4) || (faceNum == 5)) ? 64 : 32;
+
+        for (m = 0; m < 2; m++) {
+            s16 uls = m * 31;
+            s32 tl = l * 3 + m;
+
+            gDPLoadTextureTile(skyboxCtx->gfx++, (uintptr_t)skyboxCtx->staticSegments[0] + sSkybox64TexOffsets[faceNum],
+                               G_IM_FMT_CI, G_IM_SIZ_8b, 64, texH, uls, ult, uls + 31, ult + 31, 0,
+                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
+                               G_TX_NOLOD, G_TX_NOLOD);
+            gSP1Quadrangle(skyboxCtx->gfx++, tl + 1, tl + 4, tl + 3, tl, 3);
+        }
+    }
+
+    gSPEndDisplayList(skyboxCtx->gfx++);
+    return roomVtxStartIndex;
+}
+
+void Skybox_Calculate64(SkyboxContext* skyboxCtx, s32 nFaces) {
+    s32 roomVtxStartIndex = 0;
+    s32 faceNum;
+
+    for (faceNum = 0; faceNum < nFaces; faceNum++) {
+        roomVtxStartIndex = Skybox_CalculateFace64(
+            skyboxCtx, skyboxCtx->roomVtx, roomVtxStartIndex, sSkybox64FaceParams[faceNum].xStart,
+            sSkybox64FaceParams[faceNum].yStart, sSkybox64FaceParams[faceNum].zStart,
+            sSkybox64FaceParams[faceNum].outerIncrVal, sSkybox64FaceParams[faceNum].innerIncrVal, faceNum);
+    }
+}
+#else
 typedef struct SkyboxFaceParams {
     /* 0x00 */ s32 xStart;
     /* 0x04 */ s32 yStart;
@@ -237,6 +400,7 @@ void Skybox_Calculate128(SkyboxContext* skyboxCtx, s32 nFaces) {
             sSkybox128FaceParams[faceNum].outerIncrVal, sSkybox128FaceParams[faceNum].innerIncrVal, faceNum);
     }
 }
+#endif
 
 void Skybox_Setup(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) {
     PlayState* play = (PlayState*)gameState;
@@ -371,6 +535,13 @@ void Skybox_Init(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) {
     Skybox_Setup(gameState, skyboxCtx, skyboxId);
 
     if (skyboxId != SKYBOX_NONE) {
+#if MM_4MB_COMPACT_SKYBOX
+        s32 nFaces = (skyboxId == SKYBOX_CUTSCENE_MAP) ? 6 : 5;
+
+        skyboxCtx->dListBuf = THA_AllocTailAlign16(&gameState->tha, nFaces * SKYBOX_COMPACT_DL_STRIDE * sizeof(Gfx));
+        skyboxCtx->roomVtx = THA_AllocTailAlign16(&gameState->tha, nFaces * SKYBOX_COMPACT_VTX_PER_FACE * sizeof(Vtx));
+        Skybox_Calculate64(skyboxCtx, nFaces);
+#else
         skyboxCtx->dListBuf = THA_AllocTailAlign16(&gameState->tha, 12 * 150 * sizeof(Gfx));
 
         if (skyboxId == SKYBOX_CUTSCENE_MAP) {
@@ -382,5 +553,6 @@ void Skybox_Init(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) {
             skyboxCtx->roomVtx = THA_AllocTailAlign16(&gameState->tha, 5 * 32 * sizeof(Vtx));
             Skybox_Calculate128(skyboxCtx, 5);
         }
+#endif
     }
 }

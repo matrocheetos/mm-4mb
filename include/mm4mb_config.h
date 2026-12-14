@@ -15,7 +15,12 @@
 #define MM_4MB_OOT_LENS 1
 #define MM_4MB_DEMAND_PICTO 1
 #define MM_4MB_VISFBUF_ZBUF 1
+#ifndef MM_4MB_MEM_HUD
 #define MM_4MB_MEM_HUD 1
+#endif
+#ifndef MM_4MB_MEM_HUD_DEFAULT_ON
+#define MM_4MB_MEM_HUD_DEFAULT_ON 0
+#endif
 #define MM_4MB_DEMAND_OBJECTS 1
 #define MM_4MB_SINGLE_ROOM_LOAD 1
 #define MM_4MB_CPU_OPTS 1

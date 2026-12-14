@@ -8,7 +8,7 @@
 #include "z64speed_meter.h"
 #include "zelda_arena.h"
 
-static bool sHudEnabled = true;
+static bool sHudEnabled = (MM_4MB_MEM_HUD_DEFAULT_ON != 0);
 static PlayState* sLastPlay = NULL;
 static s16 sLastSceneId = -1;
 static size_t sMinZeldaFree = 0;

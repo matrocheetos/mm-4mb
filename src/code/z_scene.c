@@ -586,7 +586,8 @@ static s32 Object_GetSlotImpl(ObjectContext* objectCtx, s16 objectId, bool markD
 
         if (ABS_ALT(entry->id) == objectId) {
             if (entry->loadFlags & MM_OBJ_FLAG_DEFERRED) {
-                if ((i >= objectCtx->numPersistentEntries) && !(entry->unused3 & MM_OBJ_ROOM_IN_CUR)) {
+                if (!markDirectRef && (i >= objectCtx->numPersistentEntries) &&
+                    !(entry->unused3 & MM_OBJ_ROOM_IN_CUR)) {
                     continue;
                 }
                 if (Object_LoadDeferredSlot(objectCtx, i) <= OBJECT_SLOT_NONE) {

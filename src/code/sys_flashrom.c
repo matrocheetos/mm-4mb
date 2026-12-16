@@ -7,6 +7,7 @@
 #include "macros.h"
 #include "stack.h"
 #include "libu64/stackcheck.h"
+#include "mm4mb_config.h"
 #include "z64thread.h"
 
 OSMesgQueue sFlashromMesgQueue;
@@ -14,7 +15,11 @@ OSMesg sFlashromMesg[1];
 s32 sFlashromIsInit;
 s32 sFlashromVendor;
 
+#if MM_4MB_MODE
+STACK(sSysFlashromStack, 0xA00);
+#else
 STACK(sSysFlashromStack, 0x1000);
+#endif
 StackEntry sSysFlashromStackInfo;
 OSThread sSysFlashromThread;
 FlashromRequest sFlashromRequest;

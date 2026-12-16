@@ -48,7 +48,7 @@ extern STACK(gGfxSPTaskStack, SP_DRAM_STACK_SIZE8);
 extern GfxPool gGfxPools[2];
 
 #if MM_4MB_SMALL_AUDIO_HEAP
-#define MM4MB_AUDIO_HEAP_SIZE 0x42000
+#define MM4MB_AUDIO_HEAP_SIZE 0x44800
 #else
 #define MM4MB_AUDIO_HEAP_SIZE 0x138000
 #endif

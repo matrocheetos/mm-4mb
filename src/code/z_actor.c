@@ -3568,6 +3568,10 @@ Actor* Actor_SpawnAsChildAndCutscene(ActorContext* actorCtx, PlayState* play, s1
     if (profile == NULL) {
         Actor_ReclaimDeadActors(play, actorCtx);
         profile = Actor_LoadOverlay(actorCtx, index);
+        if (profile == NULL) {
+            Object_PruneUnused(play, true);
+            profile = Actor_LoadOverlay(actorCtx, index);
+        }
     }
 #endif
     if (profile == NULL) {
@@ -3592,6 +3596,10 @@ Actor* Actor_SpawnAsChildAndCutscene(ActorContext* actorCtx, PlayState* play, s1
     if (actor == NULL) {
         Actor_ReclaimDeadActors(play, actorCtx);
         actor = ZeldaArena_Malloc(profile->instanceSize);
+        if (actor == NULL) {
+            Object_PruneUnused(play, true);
+            actor = ZeldaArena_Malloc(profile->instanceSize);
+        }
     }
     if (actor == NULL) {
         Actor_FreeOverlay(&gActorOverlayTable[index]);

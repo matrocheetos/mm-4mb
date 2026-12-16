@@ -181,9 +181,7 @@ void EnHoll_VisibleIdle(EnHoll* this, PlayState* play) {
 
 #if MM_4MB_SINGLE_ROOM_LOAD
             if (play->roomCtx.unk79 != 0) {
-                s32 unclampedAlpha = EN_HOLL_SCALE_ALPHA(playerDistFromCentralPlane);
-
-                this->alpha = CLAMP(unclampedAlpha, 0, 255);
+                this->alpha = 255;
                 if (this->type == EN_HOLL_TYPE_SCENE_CHANGER) {
                     if (playerDistFromCentralPlane <= sLoadingPlaneDistance) {
                         play->nextEntrance = play->setupExitList[EN_HOLL_GET_EXIT_LIST_INDEX(&this->actor)];

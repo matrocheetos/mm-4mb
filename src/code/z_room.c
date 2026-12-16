@@ -556,8 +556,10 @@ size_t Room_SetupFirstRoom(PlayState* play, RoomContext* roomCtx) {
         }
 
 #if MM_4MB_SINGLE_ROOM_LOAD
-        if (dualRoomSize > roomBufferSize) {
+        if ((dualRoomSize > roomBufferSize) && (dualRoomSize > 0x20000)) {
             roomCtx->unk79 = 1;
+        } else {
+            roomBufferSize = dualRoomSize;
         }
 #endif
     }

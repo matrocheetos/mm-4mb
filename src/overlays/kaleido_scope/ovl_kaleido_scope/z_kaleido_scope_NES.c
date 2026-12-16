@@ -677,15 +677,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                     POLY_OPA_DISP =
                         KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
 
-#if MM_4MB_MODE
-                    if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
-                        (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
-                        (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
-                        KaleidoScope_DrawItemSelect(play);
-                    }
-#else
                     KaleidoScope_DrawItemSelect(play);
-#endif
                 }
                 break;
 
@@ -757,15 +749,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                 POLY_OPA_DISP =
                     KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx, sQuestPageBgTextures);
 
-#if MM_4MB_MODE
-                if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
-                    (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
-                    (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
-                    KaleidoScope_DrawQuestStatus(play);
-                }
-#else
                 KaleidoScope_DrawQuestStatus(play);
-#endif
                 break;
 
             case PAUSE_MASK:
@@ -786,15 +770,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                 POLY_OPA_DISP =
                     KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->maskPageVtx, sMaskPageBgTextures);
 
-#if MM_4MB_MODE
-                if ((pauseCtx->state != PAUSE_STATE_MAIN && pauseCtx->state != PAUSE_STATE_SAVEPROMPT) ||
-                    (pauseCtx->mainState == PAUSE_MAIN_STATE_SWITCHING_PAGE) ||
-                    (pauseCtx->mainState == PAUSE_MAIN_STATE_UNK)) {
-                    KaleidoScope_DrawMaskSelect(play);
-                }
-#else
                 KaleidoScope_DrawMaskSelect(play);
-#endif
                 break;
         }
     }

@@ -22,21 +22,21 @@ static u32 sSkybox64TexOffsets[] = {
 };
 
 static s32 sSkybox64TexSCoords[] = {
-    TC(62 * 0),
-    TC(62 * 1),
-    TC(62 * 2),
+    TC(31 * 0),
+    TC(31 * 1),
+    TC(31 * 2),
 };
 
 static s32 sSkybox64TexTCoordsXZ[] = {
-    TC(62 * 0),
-    TC(62 * 1),
-    TC(62 * 2),
+    TC(31 * 0),
+    TC(31 * 1),
+    TC(31 * 2),
 };
 
 static s32 sSkybox64TexTCoords[] = {
-    TC(62 * 0),
-    TC(62 * 1),
-    TC(62 * 0),
+    TC(31 * 0),
+    TC(31 * 1),
+    TC(31 * 0),
 };
 
 static SkyboxFaceParams sSkybox64FaceParams[] = {

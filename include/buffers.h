@@ -15,7 +15,7 @@ typedef struct {
 #if !MM_4MB_DEMAND_PICTO
     u8 pictoPhotoI8[PICTO_PHOTO_SIZE] ALIGNED(64);
 #endif
-    u64 gfxSPTaskOutputBuffer[0x1000] ALIGNED(64);
+    u64 gfxSPTaskOutputBuffer[0x2000] ALIGNED(64);
     u64 gfxSPTaskYieldBuffer[OS_YIELD_DATA_SIZE / sizeof(u64)] ALIGNED(16);
     STACK(gfxSPTaskStack, SP_DRAM_STACK_SIZE8) ALIGNED(16);
 #if MM_4MB_DEMAND_PICTO

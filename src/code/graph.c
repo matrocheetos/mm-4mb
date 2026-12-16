@@ -366,7 +366,7 @@ void Graph_ThreadEntry(void* arg) {
     PRINTF(T("グラフィックスレッド実行開始\n", "Start graphic thread execution\n"));
 
 #if MM_4MB_DISABLE_HIRES
-    gZBufferLoRes = (u16(*)[SCREEN_WIDTH * SCREEN_HEIGHT]) gLoBuffer.zbuffer;
+    gZBufferLoRes = (u16(*)[SCREEN_WIDTH * SCREEN_HEIGHT]) gHiBuffer.zbuffer;
     gWorkBufferLoRes = NULL;
 #else
     gZBufferLoRes = malloc(sizeof(*gZBufferLoRes) + sizeof(*gWorkBufferLoRes) + 64 - 1);

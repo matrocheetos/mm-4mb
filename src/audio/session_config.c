@@ -2,7 +2,7 @@
 #include "mm4mb_config.h"
 
 #if MM_4MB_SMALL_AUDIO_HEAP
-#define MM4MB_SAMPLE_DMA_BUF_SIZE1 0x300
+#define MM4MB_SAMPLE_DMA_BUF_SIZE1 0x400
 #define MM4MB_SAMPLE_CACHE_SIZE 0
 #define MM4MB_SAMPLE_CACHE_SIZE_ALT 0
 #define MM4MB_PERSISTENT_SEQ_CACHE 0xAF0
@@ -51,7 +51,7 @@ ReverbSettings reverbSettings2[3] = {
 ReverbSettings reverbSettings3[3] = {
     REVERB_INDEX_0_SETTINGS,
     { 1, 0x30, 0x6800, 0, 0, 0x7FFF, 0x1400, 0x1400, REVERB_INDEX_NONE, 0x3000, 6, 6 },
-    { 2, 0x50, 0x6000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
+    { 2, MM4MB_REVERB_DELAY(0x50), 0x6000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
 };
 
 ReverbSettings reverbSettings4[3] = {
@@ -76,7 +76,7 @@ ReverbSettings reverbSettings7[3] = {
 
 ReverbSettings reverbSettings8[2] = {
     REVERB_INDEX_0_SETTINGS,
-    { 1, 0x50, 0x5000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
+    { 1, MM4MB_REVERB_DELAY(0x50), 0x5000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
 };
 
 ReverbSettings reverbSettings9[3] = {
@@ -101,7 +101,7 @@ ReverbSettings reverbSettingsC[3] = {
 ReverbSettings reverbSettingsD[3] = {
     REVERB_INDEX_0_SETTINGS,
     { 1, 0x30, 0x6800, 0, 0, 0x7FFF, 0x1400, 0x1400, REVERB_INDEX_NONE, 0x3000, 6, 6 },
-    { 2, 0x50, 0x6000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
+    { 2, MM4MB_REVERB_DELAY(0x50), 0x6000, 0, 0, 0x7FFF, 0xD000, 0x3000, REVERB_INDEX_NONE, 0x3000, 0, 0 },
 };
 
 ReverbSettings reverbSettingsE[3] = {

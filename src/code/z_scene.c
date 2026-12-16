@@ -563,6 +563,23 @@ static s32 Object_LoadDeferredSlot(ObjectContext* objectCtx, s32 slot) {
 
 static s32 Object_GetSlotImpl(ObjectContext* objectCtx, s16 objectId, bool markDirectRef) {
     s32 i;
+#if MM_4MB_CPU_OPTS
+    static ObjectContext* sLastObjCtx = NULL;
+    static s16 sLastObjId = OBJECT_INVALID;
+    static s32 sLastObjSlot = OBJECT_SLOT_NONE;
+
+    if ((objectCtx == sLastObjCtx) && (objectId == sLastObjId) && (sLastObjSlot >= 0) &&
+        (sLastObjSlot < objectCtx->numEntries)) {
+        ObjectEntry* cached = &objectCtx->slots[sLastObjSlot];
+
+        if ((ABS_ALT(cached->id) == objectId) && !(cached->loadFlags & MM_OBJ_FLAG_DEFERRED)) {
+            if (markDirectRef) {
+                cached->loadFlags |= MM_OBJ_FLAG_DIRECT_REF;
+            }
+            return sLastObjSlot;
+        }
+    }
+#endif
 
     for (i = 0; i < objectCtx->numEntries; i++) {
         ObjectEntry* entry = &objectCtx->slots[i];
@@ -579,6 +596,11 @@ static s32 Object_GetSlotImpl(ObjectContext* objectCtx, s16 objectId, bool markD
             if (markDirectRef) {
                 entry->loadFlags |= MM_OBJ_FLAG_DIRECT_REF;
             }
+#if MM_4MB_CPU_OPTS
+            sLastObjCtx = objectCtx;
+            sLastObjId = objectId;
+            sLastObjSlot = i;
+#endif
             return i;
         }
     }

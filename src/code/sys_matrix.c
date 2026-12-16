@@ -370,8 +370,8 @@ void Matrix_RotateXF(f32 x, MatrixMode mode) {
     f32 cos;
     f32 tempY;
     f32 tempZ;
-    f32 zero = 0.0;
-    f32 one = 1.0;
+    f32 zero = 0.0f;
+    f32 one = 1.0f;
 
     if (mode == MTXMODE_APPLY) {
         if (x != 0) {
@@ -637,8 +637,8 @@ void Matrix_RotateYF(f32 y, MatrixMode mode) {
     f32 cos;
     f32 tempX;
     f32 tempZ;
-    f32 zero = 0.0;
-    f32 one = 1.0;
+    f32 zero = 0.0f;
+    f32 one = 1.0f;
 
     if (mode == MTXMODE_APPLY) {
         if (y != 0.0f) {
@@ -728,8 +728,8 @@ void Matrix_RotateZS(s16 z, MatrixMode mode) {
     f32 cos;
     f32 tempX;
     f32 tempY;
-    f32 zero = 0.0;
-    f32 one = 1.0;
+    f32 zero = 0.0f;
+    f32 one = 1.0f;
 
     if (mode == MTXMODE_APPLY) {
         if (z != 0) {

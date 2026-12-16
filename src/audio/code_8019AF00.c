@@ -5069,7 +5069,7 @@ void Audio_StartSubBgmAtPos(u8 seqPlayerIndex, Vec3f* projectedPos, u8 seqId, u8
         sSpatialSeqIsActive[seqPlayerIndex] = true;
     }
 
-    Audio_SetSequenceProperties(seqPlayerIndex, projectedPos, flags, minDist, maxDist, 1.0, 0.05f);
+    Audio_SetSequenceProperties(seqPlayerIndex, projectedPos, flags, minDist, maxDist, 1.0f, 0.05f);
 
     if ((seqPlayerIndex == SEQ_PLAYER_BGM_SUB) && (gAudioCtx.seqPlayers[SEQ_PLAYER_BGM_MAIN].enabled == true)) {
 
@@ -6131,7 +6131,7 @@ void Audio_ResetData(void) {
 
     for (i = 0; i < ARRAY_COUNT(sSfxSettings); i++) {
         sSfxSettings[i].pos = NULL;
-        sSfxSettings[i].freqScale = 1.0;
+        sSfxSettings[i].freqScale = 1.0f;
         sSfxSettings[i].reverbAdd = 0;
     }
     sSfxSettingsFlags = 0;

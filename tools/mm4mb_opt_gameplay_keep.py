@@ -624,6 +624,7 @@ def main() -> None:
     has_multiblock_syms: set[str] = set()
     mb_partners: dict[str, set[str]] = {}
     mb_bad: set[str] = set()
+    detail_lod_syms: set[str] = set()
     all_uses: dict[str, list[tuple[str, list[str]]]] = {}
     ci8_pals: dict[str, set[str]] = {}
     token_counts: Counter[str] = Counter()
@@ -633,6 +634,7 @@ def main() -> None:
         token_counts.update(WORD_RE.findall(blob_no_inc))
         for gm in gfx_block_re.finditer(blob):
             body = gm.group(3)
+            dl_uses_detail_lod = ("G_TD_DETAIL" in body) or ("G_TL_LOD" in body)
             cmds: list[tuple[str, list[str]]] = []
             for entry in split_top_level_calls(body):
                 stripped = entry.strip()
@@ -643,6 +645,9 @@ def main() -> None:
             for idx_cmd, (cm_name, cm_args) in enumerate(cmds):
                 if cm_name.startswith("gsDP") and cm_args and re.fullmatch(r"\w+", cm_args[0]):
                     all_uses.setdefault(cm_args[0], []).append((cm_name, cm_args))
+                    if dl_uses_detail_lod:
+                        detail_lod_syms.add(cm_args[0])
+                        mb_bad.add(cm_args[0])
                 if cm_name == "gsDPLoadTLUT_pal256" and cm_args and re.fullmatch(r"\w+", cm_args[0]):
                     cur_pal256 = cm_args[0]
                 elif cm_name == "gsDPSetTextureLUT" and cm_args and "G_TT_NONE" in cm_args[0]:
@@ -845,7 +850,7 @@ def main() -> None:
                 total_saved += saved
                 counts_by_conv["rgba16->ci4"] += 1
             continue
-        if not uses:
+        if not uses or sym in detail_lod_syms:
             continue
 
         # Ensure symbol appears ONLY in its own array declaration + matched gsDP calls

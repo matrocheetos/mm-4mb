@@ -1165,6 +1165,18 @@ Mtx* Matrix_MtxFToMtx(MtxF* src, Mtx* dest) {
     u16* intPart = (u16*)&dest->m[0][0];
     u16* fracPart = (u16*)&dest->m[2][0];
 
+#if MM_4MB_CPU_OPTS && defined(__GNUC__)
+    if (((uintptr_t)dest & 0xF) == 0) {
+        __asm__ volatile("cache 0x0D, 0(%0)\n\t"
+                         "cache 0x0D, 16(%0)\n\t"
+                         "cache 0x0D, 32(%0)\n\t"
+                         "cache 0x0D, 48(%0)\n\t"
+                         :
+                         : "r"(dest)
+                         : "memory");
+    }
+#endif
+
     // For some reason the first 9 elements use the intPart temp for the fractional part.
     temp = src->xx * 0x10000;
     intPart[0] = (temp >> 0x10);

@@ -206,6 +206,9 @@ typedef void (*LightsBindFunc)(Lights* lights, LightParams* params, struct PlayS
  * Instead, fake point lights by using a directional light that constantly changes to face a reference position.
  * `sBindFuncs` maps to the new microcode point lights, and `sBindFuncsLegacy` maps to the old fake point lights.
  */
+#if MM_4MB_CPU_OPTS
+__attribute__((optimize("O2")))
+#endif
 void Lights_BindAll(Lights* lights, LightNode* listHead, Vec3f* refPos, PlayState* play) {
     static LightsBindFunc sBindFuncs[] = {
         Lights_BindPoint,

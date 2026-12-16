@@ -232,7 +232,10 @@ ifeq ($(COMPILER),gcc)
   C_DEFINES        := $(COMMON_DEFINES) -D_LANGUAGE_C
   ENDIAN           :=
 
-  OPTFLAGS         := -Oz -fipa-icf -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
+  OPTFLAGS_COMMON  := -fipa-icf -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
+  OPTFLAGS         := -Os $(OPTFLAGS_COMMON)
+  OPTFLAGS_O2      := -O2 -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
+  OPTFLAGS_OZ      := -Oz $(OPTFLAGS_COMMON)
   MIPS_VERSION     := -mips3
 else
   CFLAGS           += -G 0 -non_shared -Xcpluscomm -nostdinc -Wab,-r4300_mul
@@ -503,7 +506,32 @@ $(BUILD_DIR)/src/audio/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerg
 $(BUILD_DIR)/src/audio/tables/%.o: CFLAGS += -fno-data-sections -fno-toplevel-reorder
 $(BUILD_DIR)/src/libultra/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
 $(BUILD_DIR)/src/gcc_fix/%.o: CFLAGS += -ffunction-sections -fdata-sections -fmerge-all-constants
-$(BUILD_DIR)/src/boot/yaz0.o: OPTFLAGS := -O2 -fconserve-stack -fno-math-errno -ffast-math -ftrapping-math -fno-associative-math -fno-reciprocal-math
+# Selective -O2 for CPU hot paths (preserving IEEE division and VR4300 errata safety)
+$(BUILD_DIR)/src/boot/yaz0.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_bgcheck.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_collision_check.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_skelanime.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_skin_matrix.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/sys_matrix.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/sys_math3d.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_lights.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_effect_soft_sprite.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/code/z_actor.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/libultra/os/%.o: OPTFLAGS := $(OPTFLAGS_O2)
+$(BUILD_DIR)/src/overlays/actors/ovl_player_actor/%.o: OPTFLAGS := $(OPTFLAGS_O2)
+
+# Selective -Oz for cold modules (menus, init, cutscenes, fault handler, SRAM, messages)
+$(BUILD_DIR)/src/code/z_message%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_sram%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_demo%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_cutscene%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_play_hireso.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_debug_mode.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/code/z_construct.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/boot/fault%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/overlays/gamestates/ovl_file_choose/%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/overlays/gamestates/ovl_title/%.o: OPTFLAGS := $(OPTFLAGS_OZ)
+$(BUILD_DIR)/src/overlays/gamestates/ovl_opening/%.o: OPTFLAGS := $(OPTFLAGS_OZ)
 
 # Temporary: Hardcoded pointers in assets (specifically object_dmask and object_osn)
 $(BUILD_DIR)/assets/%.o: WARNINGS += -Wno-error=int-conversion

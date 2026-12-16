@@ -1,5 +1,6 @@
 #include "PR/asm.h"
 #include "PR/regdef.h"
+#include "mm4mb_config.h"
 
 .text
 
@@ -62,6 +63,27 @@ forw_copy3:
 
 forwards:
 forwards_32:
+#if MM_4MB_CPU_OPTS
+    /* 64-bit fast path when both src and dst are 8-byte aligned */
+    or      t6, a0, a1
+    andi    t6, t6, 7
+    bnez    t6, forwards_32_loop
+forwards_64_loop:
+    blt     a2, 32, forwards_16
+    ld      v0, 0(a0)
+    ld      v1, 8(a0)
+    ld      t0, 16(a0)
+    ld      t1, 24(a0)
+    addu    a0, a0, 32
+    sd      v0, 0(a1)
+    sd      v1, 8(a1)
+    sd      t0, 16(a1)
+    sd      t1, 24(a1)
+    addu    a1, a1, 32
+    addu    a2, a2, -32
+    b       forwards_64_loop
+forwards_32_loop:
+#endif
     blt     a2, 32, forwards_16
     lw      v0, 0(a0)
     lw      v1, 4(a0)
@@ -82,7 +104,11 @@ forwards_32:
     sw      t5, 28(a1)
     addu    a1, a1, 32
     addu    a2, a2, -32
+#if MM_4MB_CPU_OPTS
+    b       forwards_32_loop
+#else
     b       forwards_32
+#endif
 
 forwards_16:
     blt     a2, 16, forwards_4

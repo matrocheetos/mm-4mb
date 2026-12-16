@@ -1,5 +1,6 @@
 #include "PR/asm.h"
 #include "PR/regdef.h"
+#include "mm4mb_config.h"
 
 .text
 
@@ -9,10 +10,42 @@ LEAF(bzero)
 
     and     v1, v1, 3
     subu    a1, a1, v1
-    beqz    v1, blkzero
+    beqz    v1, blkzero_check
 
     swl     zero, (a0)
     addu    a0, a0, v1
+blkzero_check:
+#if MM_4MB_CPU_OPTS
+    /* Fast path: KSEG0 cached (0x80xxxxxx-0x9Fxxxxxx), len >= 48 -> align to 16B, then CACHE 0x0D + 64-bit sd */
+    blt     a1, 48, blkzero
+    srl     t0, a0, 29
+    bne     t0, 4, blkzero
+    andi    v1, a0, 15
+    beqz    v1, blkzero_cache
+    li      t0, 16
+    subu    v1, t0, v1
+    subu    a1, a1, v1
+    addu    t1, a0, v1
+1:
+    sw      zero, 0(a0)
+    addu    a0, a0, 4
+    bne     a0, t1, 1b
+blkzero_cache:
+    and     a3, a1, ~(0x20 - 1)
+    subu    a1, a1, a3
+    beqz    a3, wordzero
+    addu    a3, a3, a0
+1:
+    cache   0x0D, 0(a0)
+    sd      zero, 0(a0)
+    sd      zero, 8(a0)
+    cache   0x0D, 16(a0)
+    sd      zero, 16(a0)
+    sd      zero, 24(a0)
+    addu    a0, a0, 32
+    bne     a0, a3, 1b
+    b       wordzero
+#endif
 blkzero:
     /* align backwards to 0x20 */
     and     a3, a1, ~(0x20 - 1)

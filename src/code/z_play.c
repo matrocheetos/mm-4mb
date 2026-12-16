@@ -48,8 +48,25 @@ typedef enum {
     /* 2 */ MOTION_BLUR_PROCESS
 } MotionBlurStatus;
 
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+#define MM4MB_MOTION_BLUR_BUF_SIZE (SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(u16))
+#define MM4MB_MOTION_BLUR_SAFETY_FLOOR 0xC000
+
+static void* sMotionBlurRawBuf = NULL;
+static u16* sMotionBlurBuf = NULL;
+
+static void Play_FreeMotionBlurBuf(void) {
+    if (sMotionBlurRawBuf != NULL) {
+        Sched_FlushTaskQueue();
+        ZeldaArena_Free(sMotionBlurRawBuf);
+        sMotionBlurRawBuf = NULL;
+        sMotionBlurBuf = NULL;
+    }
+}
+#endif
+
 void Play_DrawMotionBlur(PlayState* this) {
-#if MM_4MB_DISABLE_MOTION_BLUR
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE == 0)
     (void)this;
     return;
 #else
@@ -73,9 +90,42 @@ void Play_DrawMotionBlur(PlayState* this) {
     } else {
         alpha = 0;
         sMotionBlurStatus = MOTION_BLUR_OFF;
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+        Play_FreeMotionBlurBuf();
+#endif
     }
 
     if (sMotionBlurStatus != MOTION_BLUR_OFF) {
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+        u16* fbufSave = NULL;
+        bool saveFb = false;
+
+#if MM_4MB_MOTION_BLUR_MODE == 2
+        if (sMotionBlurBuf == NULL) {
+            size_t maxFree;
+            size_t freeSize;
+            size_t allocSize;
+
+            ZeldaArena_GetSizes(&maxFree, &freeSize, &allocSize);
+            if (maxFree >= (MM4MB_MOTION_BLUR_BUF_SIZE + 0x40 + MM4MB_MOTION_BLUR_SAFETY_FLOOR)) {
+                sMotionBlurRawBuf = ZeldaArena_MallocR(MM4MB_MOTION_BLUR_BUF_SIZE + 0x40);
+                if (sMotionBlurRawBuf != NULL) {
+                    sMotionBlurBuf = (u16*)ALIGN64((uintptr_t)sMotionBlurRawBuf);
+                }
+            }
+        }
+        if (sMotionBlurBuf != NULL) {
+            fbufSave = sMotionBlurBuf;
+            saveFb = true;
+        } else {
+            fbufSave = SysCfb_GetFramebuffer((gfxCtx->framebufferIndex ^ 1) % 2);
+            saveFb = false;
+        }
+#else
+        fbufSave = SysCfb_GetFramebuffer((gfxCtx->framebufferIndex ^ 1) % 2);
+        saveFb = false;
+#endif
+#endif
         OPEN_DISPS(gfxCtx);
 
         gfxHead = POLY_OPA_DISP;
@@ -84,7 +134,11 @@ void Play_DrawMotionBlur(PlayState* this) {
         gSPDisplayList(OVERLAY_DISP++, gfx);
 
         this->pauseBgPreRender.fbuf = gfxCtx->curFrameBuffer;
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+        this->pauseBgPreRender.fbufSave = fbufSave;
+#else
         this->pauseBgPreRender.fbufSave = this->unk_18E64;
+#endif
 
         if (sMotionBlurStatus == MOTION_BLUR_PROCESS) {
             func_80170AE0(&this->pauseBgPreRender, &gfx, alpha);
@@ -92,7 +146,13 @@ void Play_DrawMotionBlur(PlayState* this) {
             sMotionBlurStatus = MOTION_BLUR_PROCESS;
         }
 
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+        if (saveFb) {
+            PreRender_SaveFramebuffer(&this->pauseBgPreRender, &gfx);
+        }
+#else
         PreRender_SaveFramebuffer(&this->pauseBgPreRender, &gfx);
+#endif
 
         gSPEndDisplayList(gfx++);
 
@@ -115,6 +175,9 @@ void Play_DestroyMotionBlur(void) {
     R_MOTION_BLUR_ENABLED = false;
     R_MOTION_BLUR_PRIORITY_ENABLED = false;
     sMotionBlurStatus = MOTION_BLUR_OFF;
+#if MM_4MB_DISABLE_MOTION_BLUR && (MM_4MB_MOTION_BLUR_MODE > 0)
+    Play_FreeMotionBlurBuf();
+#endif
 }
 
 void Play_SetMotionBlurAlpha(u32 alpha) {

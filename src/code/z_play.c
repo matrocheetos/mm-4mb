@@ -2328,7 +2328,7 @@ void Play_Init(GameState* thisx) {
     EffFootmark_Init(this);
     Effect_Init(this);
 #if MM_4MB_MODE
-    EffectSs_InitInfo(this, 32);
+    EffectSs_InitInfo(this, 48);
 #else
     EffectSs_InitInfo(this, 100);
 #endif

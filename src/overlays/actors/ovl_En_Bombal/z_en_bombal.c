@@ -251,6 +251,35 @@ void EnBombal_DrawEffects(EnBombal* this, PlayState* play) {
     Gfx_SetupDL25_Opa(gfxCtx);
     Gfx_SetupDL25_Xlu(play->state.gfxCtx);
 
+#if MM_4MB_CPU_OPTS
+    {
+        bool setupDone = false;
+
+        for (i = 0; i < ARRAY_COUNT(this->effects); i++, effect++) {
+            if (effect->isEnabled) {
+                if (!setupDone) {
+                    POLY_XLU_DISP = Gfx_SetupDL(POLY_XLU_DISP, SETUPDL_20);
+                    gSPSegment(POLY_XLU_DISP++, 0x08, Lib_SegmentedToVirtual(&gSun1Tex));
+                    gSPDisplayList(POLY_XLU_DISP++, &gSunSparkleMaterialDL);
+                    gDPPipeSync(POLY_XLU_DISP++);
+                    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 255, 255);
+                    setupDone = true;
+                }
+
+                Matrix_Translate(effect->pos.x, effect->pos.y, effect->pos.z, MTXMODE_NEW);
+                Matrix_Scale(effect->scale, effect->scale, effect->scale, MTXMODE_APPLY);
+
+                gDPSetEnvColor(POLY_XLU_DISP++, 250, 180, 255, effect->alpha);
+
+                Matrix_Mult(&play->billboardMtxF, MTXMODE_APPLY);
+                Matrix_RotateZF(DEG_TO_RAD(play->state.frames * 20.0f), MTXMODE_APPLY);
+
+                MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, play->state.gfxCtx);
+                gSPDisplayList(POLY_XLU_DISP++, &gSunSparkleModelDL);
+            }
+        }
+    }
+#else
     for (i = 0; i < ARRAY_COUNT(this->effects); i++, effect++) {
         if (effect->isEnabled) {
             Matrix_Translate(effect->pos.x, effect->pos.y, effect->pos.z, MTXMODE_NEW);
@@ -274,5 +303,6 @@ void EnBombal_DrawEffects(EnBombal* this, PlayState* play) {
             gSPDisplayList(POLY_XLU_DISP++, &gSunSparkleModelDL);
         }
     }
+#endif
     CLOSE_DISPS(gfxCtx);
 }

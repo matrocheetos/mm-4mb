@@ -353,9 +353,15 @@ void Sched_RunTask(Scheduler* sched, OSScTask* spTask, OSScTask* dpTask) {
             return;
         }
         // Write back the data cache to ensure imminent SP DMA does not miss anything
+#if MM_4MB_MODE
+        if (spTask->list.t.type != M_AUDTASK) {
+            osWritebackDCacheAll();
+        }
+#else
         if ((spTask->list.t.type != M_AUDTASK) && !(spTask->state & OS_SC_YIELDED)) {
             osWritebackDCacheAll();
         }
+#endif
         spTask->state &= ~(OS_SC_YIELD | OS_SC_YIELDED);
         // Have the RSP download the task and prepare the RSP program counter
         osSpTaskLoad(&spTask->list);

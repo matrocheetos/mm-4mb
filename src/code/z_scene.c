@@ -437,6 +437,9 @@ void Object_PruneUnused(PlayState* play, bool allowDirectRef) {
             if ((pass == 0) && isCur) {
                 continue;
             }
+            if (isCur && ((ABS_ALT(entry->id) == OBJECT_FALL) || (ABS_ALT(entry->id) == OBJECT_MOONSTON))) {
+                continue;
+            }
             if (!allowDirectRef && isCur && (entry->loadFlags & MM_OBJ_FLAG_DIRECT_REF)) {
                 continue;
             }
@@ -448,47 +451,120 @@ void Object_PruneUnused(PlayState* play, bool allowDirectRef) {
     Object_TrimTrailingInvalidSlots(objectCtx);
 }
 
+void Object_ReleaseSlotIfUnused(PlayState* play, s32 slot) {
+    ObjectContext* objectCtx;
+    ObjectEntry* entry;
+
+    if (play == NULL) {
+        return;
+    }
+
+    objectCtx = &play->objectCtx;
+    if ((slot < objectCtx->numPersistentEntries) || (slot >= objectCtx->numEntries)) {
+        return;
+    }
+
+    entry = &objectCtx->slots[slot];
+    if ((entry->id <= 0) || (entry->segment == NULL)) {
+        return;
+    }
+
+    if (!Object_IsSlotUsedByActors(play, slot)) {
+        Object_ReleaseSlot(objectCtx, slot);
+        Object_TrimTrailingInvalidSlots(objectCtx);
+    }
+}
+
 static void* Object_FindSpaceFit(ObjectContext* objectCtx, size_t alignedSize) {
-    uintptr_t candidate = ALIGN16(sObjPersistentEnd);
-    uintptr_t spaceEnd = (uintptr_t)objectCtx->spaceEnd;
+    uintptr_t spaceFloor = ALIGN16(sObjPersistentEnd);
+    uintptr_t spaceEnd = (uintptr_t)objectCtx->spaceEnd & ~(uintptr_t)0xF;
     s32 pass;
 
-    if ((sObjPersistentEnd == 0) || (candidate >= spaceEnd)) {
+    if ((sObjPersistentEnd == 0) || (spaceFloor >= spaceEnd) || (alignedSize > (spaceEnd - spaceFloor))) {
         return NULL;
     }
 
-    for (pass = 0; pass < objectCtx->numEntries; pass++) {
-        bool bumped = false;
-        s32 i;
+    // Bidirectional placement to prevent fragmentation in Termina Field and large scenes:
+    // - Large objects (>= 16 KiB) grow upward from sObjPersistentEnd
+    // - Small objects (< 16 KiB) grow downward from spaceEnd
+    if (alignedSize < (16 * 1024)) {
+        uintptr_t candidate = spaceEnd - alignedSize;
 
-        for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
-            ObjectEntry* other = &objectCtx->slots[i];
+        for (pass = 0; pass < objectCtx->numEntries; pass++) {
+            bool bumped = false;
+            s32 i;
 
-            if ((other->loadFlags & MM_OBJ_FLAG_IN_SPACE) && (other->segment != NULL)) {
-                s16 otherId = ABS_ALT(other->id);
-                size_t otherSize;
-                uintptr_t segStart = (uintptr_t)other->segment;
-                uintptr_t segEnd;
+            for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+                ObjectEntry* other = &objectCtx->slots[i];
 
-                if ((otherId <= OBJECT_INVALID) || (otherId >= OBJECT_ID_MAX)) {
-                    continue;
+                if ((other->loadFlags & MM_OBJ_FLAG_IN_SPACE) && (other->segment != NULL)) {
+                    s16 otherId = ABS_ALT(other->id);
+                    size_t otherSize;
+                    uintptr_t segStart = (uintptr_t)other->segment;
+                    uintptr_t segEnd;
+
+                    if ((otherId <= OBJECT_INVALID) || (otherId >= OBJECT_ID_MAX)) {
+                        continue;
+                    }
+                    otherSize = ALIGN16(gObjectTable[otherId].vromEnd - gObjectTable[otherId].vromStart);
+                    segEnd = segStart + otherSize;
+                    if ((candidate < segEnd) && ((candidate + alignedSize) > segStart)) {
+                        if (segStart < (spaceFloor + alignedSize)) {
+                            return NULL;
+                        }
+                        candidate = (segStart - alignedSize) & ~(uintptr_t)0xF;
+                        bumped = true;
+                    }
                 }
-                otherSize = ALIGN16(gObjectTable[otherId].vromEnd - gObjectTable[otherId].vromStart);
-                segEnd = segStart + otherSize;
-                if ((candidate < segEnd) && ((candidate + alignedSize) > segStart)) {
-                    candidate = ALIGN16(segEnd);
-                    bumped = true;
-                }
+            }
+
+            if (!bumped) {
+                break;
             }
         }
 
-        if (!bumped) {
-            break;
+        if (candidate >= spaceFloor) {
+            return (void*)candidate;
         }
+        return NULL;
     }
 
-    if ((candidate + alignedSize) <= spaceEnd) {
-        return (void*)candidate;
+    {
+        uintptr_t candidate = spaceFloor;
+
+        for (pass = 0; pass < objectCtx->numEntries; pass++) {
+            bool bumped = false;
+            s32 i;
+
+            for (i = objectCtx->numPersistentEntries; i < objectCtx->numEntries; i++) {
+                ObjectEntry* other = &objectCtx->slots[i];
+
+                if ((other->loadFlags & MM_OBJ_FLAG_IN_SPACE) && (other->segment != NULL)) {
+                    s16 otherId = ABS_ALT(other->id);
+                    size_t otherSize;
+                    uintptr_t segStart = (uintptr_t)other->segment;
+                    uintptr_t segEnd;
+
+                    if ((otherId <= OBJECT_INVALID) || (otherId >= OBJECT_ID_MAX)) {
+                        continue;
+                    }
+                    otherSize = ALIGN16(gObjectTable[otherId].vromEnd - gObjectTable[otherId].vromStart);
+                    segEnd = segStart + otherSize;
+                    if ((candidate < segEnd) && ((candidate + alignedSize) > segStart)) {
+                        candidate = ALIGN16(segEnd);
+                        bumped = true;
+                    }
+                }
+            }
+
+            if (!bumped) {
+                break;
+            }
+        }
+
+        if ((candidate + alignedSize) <= spaceEnd) {
+            return (void*)candidate;
+        }
     }
 
     return NULL;
@@ -840,6 +916,10 @@ void Scene_CommandObjectList(PlayState* play, SceneCmd* cmd) {
             slot->loadFlags = MM_OBJ_FLAG_DEFERRED;
             slot->unused3 = MM_OBJ_ROOM_IN_CUR;
             slot->dmaReq.vromAddr = 0;
+            if ((objId == OBJECT_FALL) || (objId == OBJECT_MOONSTON)) {
+                Object_LoadDeferredSlot(objectCtx, freeSlot);
+                slot->loadFlags |= MM_OBJ_FLAG_DIRECT_REF;
+            }
         }
     }
 #else

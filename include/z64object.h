@@ -61,6 +61,7 @@ void* func_8012F73C(ObjectContext* objectCtx, s32 slot, s16 id);
 #if MM_4MB_DEMAND_OBJECTS
 s32 Object_AcquireActorSlot(struct PlayState* play, ObjectContext* objectCtx, s16 objectId);
 void Object_PruneUnused(struct PlayState* play, bool allowDirectRef);
+void Object_ReleaseSlotIfUnused(struct PlayState* play, s32 slot);
 void Object_PruneRoomObjects(struct PlayState* play);
 #endif
 

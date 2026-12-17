@@ -2564,6 +2564,50 @@ void Actor_SpawnSetupActors(PlayState* play, ActorContext* actorCtx) {
         // In other words, if the current halfDay is DAY1_DAY then this logic is ignored and this variable is zero
         shiftedHalfDaysBit = (actorCtx->halfDaysBit << 1) & (HALFDAYBIT_ALL & ~HALFDAYBIT_DAY0_NIGHT);
 
+#if MM_4MB_DEMAND_OBJECTS
+        // Spawn ACTOR_EN_FALL (Moon & Moon's Tear) before high-count setup actors can exhaust ZeldaArena
+        {
+            s32 spawnPass;
+
+            for (spawnPass = 0; spawnPass < 2; spawnPass++) {
+                ActorEntry* passEntry = play->setupActorList;
+
+                for (i = 0; i < play->numSetupActors; i++) {
+                    bool isEnFall = ((passEntry->id & 0x7FF) == ACTOR_EN_FALL);
+
+                    if ((spawnPass == 0) ? !isEnFall : isEnFall) {
+                        passEntry++;
+                        continue;
+                    }
+
+                    actorEntryHalfDayBit = ((passEntry->rot.x & 7) << 7) | (passEntry->rot.z & 0x7F);
+                    if (actorEntryHalfDayBit == 0) {
+                        actorEntryHalfDayBit = HALFDAYBIT_ALL;
+                    }
+
+                    if (!(actorEntryHalfDayBit & prevHalfDaysBitValue) &&
+                        (actorEntryHalfDayBit & actorCtx->halfDaysBit) &&
+                        (!CHECK_EVENTINF(EVENTINF_17) || !(actorEntryHalfDayBit & shiftedHalfDaysBit) ||
+                         !(passEntry->id & 0x800))) {
+                        Actor* spawned = Actor_SpawnEntry(&play->actorCtx, passEntry, play);
+
+                        // ObjGrassUnit stores sGrassManager in overlay BSS across sibling setup actors
+                        // (z_obj_grass_unit.c).
+                        if ((spawned != NULL) && (spawned->id != ACTOR_OBJ_GRASS_UNIT) && (spawned->init == NULL) &&
+                            (spawned->update == NULL) && (spawned->draw == NULL) && !spawned->isDrawn &&
+                            (spawned->child == NULL) && (spawned->parent == NULL)) {
+                            s32 deadSlot = spawned->objectSlot;
+
+                            Actor_Delete(&play->actorCtx, spawned, play);
+                            Object_PruneUnused(play, false);
+                            Object_ReleaseSlotIfUnused(play, deadSlot);
+                        }
+                    }
+                    passEntry++;
+                }
+            }
+        }
+#else
         for (i = 0; i < play->numSetupActors; i++) {
             actorEntryHalfDayBit = ((actorEntry->rot.x & 7) << 7) | (actorEntry->rot.z & 0x7F);
             if (actorEntryHalfDayBit == 0) {
@@ -2573,22 +2617,11 @@ void Actor_SpawnSetupActors(PlayState* play, ActorContext* actorCtx) {
             if (!(actorEntryHalfDayBit & prevHalfDaysBitValue) && (actorEntryHalfDayBit & actorCtx->halfDaysBit) &&
                 (!CHECK_EVENTINF(EVENTINF_17) || !(actorEntryHalfDayBit & shiftedHalfDaysBit) ||
                  !(actorEntry->id & 0x800))) {
-#if MM_4MB_DEMAND_OBJECTS
-                Actor* spawned = Actor_SpawnEntry(&play->actorCtx, actorEntry, play);
-
-                // ObjGrassUnit stores sGrassManager in overlay BSS across sibling setup actors (z_obj_grass_unit.c).
-                if ((spawned != NULL) && (spawned->id != ACTOR_OBJ_GRASS_UNIT) && (spawned->init == NULL) &&
-                    (spawned->update == NULL) && (spawned->draw == NULL) && !spawned->isDrawn &&
-                    (spawned->child == NULL) && (spawned->parent == NULL)) {
-                    Actor_Delete(&play->actorCtx, spawned, play);
-                    Object_PruneUnused(play, false);
-                }
-#else
                 Actor_SpawnEntry(&play->actorCtx, actorEntry, play);
-#endif
             }
             actorEntry++;
         }
+#endif
 
         // Prevents re-spawning the setup actors
         play->numSetupActors = -play->numSetupActors;

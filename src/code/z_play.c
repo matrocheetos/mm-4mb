@@ -326,6 +326,7 @@ void* Play_EnsurePictoPhoto(PlayState* this) {
         }
         if (this->pictoPhotoI8 != NULL) {
             bzero(this->pictoPhotoI8, PICTO_PHOTO_SIZE);
+            osWritebackDCache(this->pictoPhotoI8, PICTO_PHOTO_SIZE);
         }
         MM4MB_DBG_LOG("[MM4MB_DBG] PictoAlloc ptr=0x%08X\n", (u32)(uintptr_t)this->pictoPhotoI8);
     }
@@ -1041,6 +1042,7 @@ void Play_UpdateMain(PlayState* this) {
                                                PICTO_PHOTO_TOPLEFT_X, PICTO_PHOTO_TOPLEFT_Y,
                                                (PICTO_PHOTO_TOPLEFT_X + PICTO_PHOTO_WIDTH) - 1,
                                                (PICTO_PHOTO_TOPLEFT_Y + PICTO_PHOTO_HEIGHT) - 1, 8);
+            osWritebackDCache(this->pictoPhotoI8, PICTO_PHOTO_SIZE);
         }
 #else
         Play_TakePictoPhoto(&this->pauseBgPreRender);

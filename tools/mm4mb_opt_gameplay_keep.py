@@ -342,13 +342,22 @@ def make_gfx_rewriter(
     extern_i4_syms: set[str],
     seg_ci8_groups: dict[str, str],
     seg_batches: dict[tuple[str, str], tuple[str, str | None, str | None]],
+    rewritten_lut_indices: dict[str, set[int]] | None = None,
+    modified_dls: set[str] | None = None,
 ):
-    non_ci_load_prefixes = (
+    load_prefixes = (
         "gsDPLoadTextureBlock(",
         "gsDPLoadTextureBlock_4b(",
         "gsDPLoadMultiBlock(",
         "gsDPLoadMultiBlock_4b(",
         "gsDPSetTextureImage(",
+    )
+    pipe_dirty_macros = (
+        "gsSP1Triangle",
+        "gsSP2Triangles",
+        "gsSP1Quadrangle",
+        "gsSPDisplayList",
+        "gsSPBranchList",
     )
 
     def rewrite_gfx_block(gm: re.Match) -> str:
@@ -393,54 +402,66 @@ def make_gfx_rewriter(
             suppress_pal_idx.add(cur_pal_idx)
 
         new_entries: list[str] = []
-        lut_active = False
+        lut_state: str | None = None
+        our_lut_active = False
+        dirty_pipe = False
         changed = False
         last_tile0_ci4: tuple[str, int, int] | None = None
+        inserted_luts: set[int] = set()
+
+        def emit_set_lut(target_mode: str, indent: str, mark_ours: bool) -> None:
+            nonlocal lut_state, our_lut_active, dirty_pipe, changed
+            if dirty_pipe:
+                new_entries.append(f"{indent}gsDPPipeSync()")
+                dirty_pipe = False
+            inserted_luts.add(len(new_entries))
+            new_entries.append(f"{indent}gsDPSetTextureLUT({target_mode})")
+            lut_state = "RGBA16" if target_mode == "G_TT_RGBA16" else "NONE"
+            our_lut_active = mark_ours and (target_mode == "G_TT_RGBA16")
+            changed = True
 
         for idx_e, (macro, cargs, entry, indent) in enumerate(parsed):
             stripped = entry.strip()
             if idx_e in suppress_pal_idx or (macro == "gsDPLoadTLUT_pal256" and cargs and cargs[0] in dropped_pal256):
                 changed = True
+                last_tile0_ci4 = None
                 continue
 
             if macro == "gsDPLoadTextureBlock" and cargs and (dl_name, cargs[0]) in seg_batches:
                 conv_kind, b_tlut, b_pal = seg_batches[(dl_name, cargs[0])]
                 changed = True
                 if conv_kind == "rgba16->ci8":
-                    new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                    if lut_state != "RGBA16":
+                        emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                    else:
+                        our_lut_active = True
                     new_entries.append(f"{indent}gsDPLoadTLUT_pal256({b_tlut})")
                     cargs[1] = "G_IM_FMT_CI"
                     cargs[2] = "G_IM_SIZ_8b"
                     new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
-                    lut_active = True
                 elif conv_kind == "ci8->ci4":
-                    if (
-                        new_entries
-                        and b_pal
-                        and f"gsDPLoadTLUT_pal256({b_pal})" in new_entries[-1]
-                    ):
+                    if new_entries and b_pal and f"gsDPLoadTLUT_pal256({b_pal})" in new_entries[-1]:
                         new_entries.pop()
-                    new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                    if lut_state != "RGBA16":
+                        emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                    else:
+                        our_lut_active = True
                     new_entries.append(f"{indent}gsDPLoadTLUT_pal16(0, {b_tlut})")
                     rem = ", ".join([cargs[0], "G_IM_FMT_CI"] + cargs[3:])
                     new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
-                    lut_active = True
                 elif conv_kind == "i8->i4":
-                    if lut_active:
-                        new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                        lut_active = False
+                    if our_lut_active or lut_state == "RGBA16":
+                        emit_set_lut("G_TT_NONE", indent, mark_ours=False)
                     rem = ", ".join(cargs[:2] + cargs[3:])
                     new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
                 elif conv_kind == "ia8->ia4":
-                    if lut_active:
-                        new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                        lut_active = False
+                    if our_lut_active or lut_state == "RGBA16":
+                        emit_set_lut("G_TT_NONE", indent, mark_ours=False)
                     rem = ", ".join(cargs[:2] + cargs[3:])
                     new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
                 elif conv_kind == "ia16->ia8":
-                    if lut_active:
-                        new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                        lut_active = False
+                    if our_lut_active or lut_state == "RGBA16":
+                        emit_set_lut("G_TT_NONE", indent, mark_ours=False)
                     cargs[2] = "G_IM_SIZ_8b"
                     new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
                 last_tile0_ci4 = None
@@ -449,12 +470,14 @@ def make_gfx_rewriter(
             if macro == "gsDPLoadTextureBlock" and cargs and cargs[0] in seg_ci8_groups:
                 tlut_sym = seg_ci8_groups[cargs[0]]
                 changed = True
-                new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                if lut_state != "RGBA16":
+                    emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                else:
+                    our_lut_active = True
                 new_entries.append(f"{indent}gsDPLoadTLUT_pal256({tlut_sym})")
                 cargs[1] = "G_IM_FMT_CI"
                 cargs[2] = "G_IM_SIZ_8b"
                 new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
-                lut_active = True
                 last_tile0_ci4 = None
                 continue
 
@@ -472,9 +495,8 @@ def make_gfx_rewriter(
                 if conv_kind is not None:
                     changed = True
                     if conv_kind in ("i8->i4", "ia8->ia4"):
-                        if lut_active:
-                            new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                            lut_active = False
+                        if our_lut_active or lut_state == "RGBA16":
+                            emit_set_lut("G_TT_NONE", indent, mark_ours=False)
                         if macro == "gsDPLoadTextureBlock":
                             rem = ", ".join(cargs[:2] + cargs[3:])
                             new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
@@ -484,9 +506,8 @@ def make_gfx_rewriter(
                         last_tile0_ci4 = None
                         continue
                     elif conv_kind in ("ia16->ia8", "rgba32->rgba16"):
-                        if lut_active:
-                            new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                            lut_active = False
+                        if our_lut_active or lut_state == "RGBA16":
+                            emit_set_lut("G_TT_NONE", indent, mark_ours=False)
                         siz_idx = 4 if macro == "gsDPLoadMultiBlock" else 2
                         cargs[siz_idx] = "G_IM_SIZ_8b" if conv_kind == "ia16->ia8" else "G_IM_SIZ_16b"
                         new_entries.append(f"{indent}{macro}({', '.join(cargs)})")
@@ -494,14 +515,20 @@ def make_gfx_rewriter(
                         continue
                     elif conv_kind == "rgba16->ci4":
                         if macro == "gsDPLoadTextureBlock":
-                            new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_RGBA16)")
+                            if lut_state != "RGBA16":
+                                emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                            else:
+                                our_lut_active = True
                             new_entries.append(f"{indent}gsDPLoadTLUT_pal16(0, {sym}_tlut)")
                             rem = ", ".join([cargs[0], "G_IM_FMT_CI"] + cargs[3:])
                             new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
-                            lut_active = True
                             last_tile0_ci4 = (sym, int(cargs[3], 0), int(cargs[4], 0))
                             continue
                         elif macro == "gsDPLoadMultiBlock" and last_tile0_ci4 is not None:
+                            if lut_state != "RGBA16":
+                                emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                            else:
+                                our_lut_active = True
                             s0, w0, h0 = last_tile0_ci4
                             if sym == s0:
                                 tmem1 = 0
@@ -510,36 +537,148 @@ def make_gfx_rewriter(
                                 tmem1 = (w0 * h0) // 16
                                 pal1 = 1
                                 new_entries.append(f"{indent}gsDPLoadTLUT_pal16(1, {sym}_tlut)")
-                            rem = ", ".join([cargs[0], f"0x{tmem1:04X}", cargs[2], "G_IM_FMT_CI", cargs[5], cargs[6], str(pal1)] + cargs[8:])
+                            rem = ", ".join(
+                                [cargs[0], f"0x{tmem1:04X}", cargs[2], "G_IM_FMT_CI", cargs[5], cargs[6], str(pal1)]
+                                + cargs[8:]
+                            )
                             new_entries.append(f"{indent}gsDPLoadMultiBlock_4b({rem})")
-                            lut_active = True
                             continue
                     elif conv_kind == "ci8->ci4":
+                        if lut_state != "RGBA16":
+                            emit_set_lut("G_TT_RGBA16", indent, mark_ours=True)
+                        else:
+                            our_lut_active = True
                         new_entries.append(f"{indent}gsDPLoadTLUT_pal16(0, {sym}_tlut)")
                         rem = ", ".join([cargs[0], "G_IM_FMT_CI"] + cargs[3:])
                         new_entries.append(f"{indent}gsDPLoadTextureBlock_4b({rem})")
                         last_tile0_ci4 = None
                         continue
 
-            if stripped.startswith("gsDPSetTextureLUT("):
-                if "G_TT_NONE" in stripped:
-                    lut_active = False
-            elif lut_active and stripped.startswith(non_ci_load_prefixes):
-                new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                lut_active = False
-            elif lut_active and (
-                stripped.startswith("gsSPEndDisplayList(") or stripped.startswith("gsSPBranchList(")
-            ):
-                new_entries.append(f"{indent}gsDPSetTextureLUT(G_TT_NONE)")
-                lut_active = False
+            last_tile0_ci4 = None
+
+            if macro == "gsDPSetTextureLUT":
+                if cargs and "G_TT_NONE" in cargs[0]:
+                    lut_state = "NONE"
+                    our_lut_active = False
+                elif cargs and ("G_TT_RGBA16" in cargs[0] or "G_TT_IA16" in cargs[0]):
+                    lut_state = "RGBA16"
+                    our_lut_active = False
+            elif macro in ("gsDPLoadTLUT_pal16", "gsDPLoadTLUT_pal256", "gsDPLoadTLUTCmd"):
+                if lut_state == "NONE":
+                    emit_set_lut("G_TT_RGBA16", indent, mark_ours=False)
+            elif stripped.startswith(load_prefixes):
+                is_ci_load = "G_IM_FMT_CI" in stripped
+                is_tlut_tex_img = False
+                if macro == "gsDPSetTextureImage":
+                    for look_idx in range(idx_e + 1, min(len(parsed), idx_e + 6)):
+                        look_macro = parsed[look_idx][0]
+                        if look_macro.startswith("gsDPLoadTLUT"):
+                            is_tlut_tex_img = True
+                            break
+                        if look_macro in (
+                            "gsDPLoadBlock",
+                            "gsDPLoadTile",
+                            "gsDPLoadTextureBlock",
+                            "gsDPLoadTextureBlock_4b",
+                            "gsDPLoadMultiBlock",
+                            "gsDPLoadMultiBlock_4b",
+                            "gsSP1Triangle",
+                            "gsSP2Triangles",
+                            "gsSP1Quadrangle",
+                            "gsSPEndDisplayList",
+                            "gsSPBranchList",
+                        ):
+                            break
+                if is_ci_load:
+                    if lut_state == "NONE":
+                        emit_set_lut("G_TT_RGBA16", indent, mark_ours=False)
+                elif not is_tlut_tex_img:
+                    if our_lut_active or lut_state == "RGBA16":
+                        emit_set_lut("G_TT_NONE", indent, mark_ours=False)
+            elif macro == "gsDPSetTile" and "G_IM_FMT_CI" in stripped:
+                if lut_state == "NONE":
+                    emit_set_lut("G_TT_RGBA16", indent, mark_ours=False)
+            elif stripped.startswith("gsSPEndDisplayList(") or stripped.startswith("gsSPBranchList("):
+                if our_lut_active:
+                    emit_set_lut("G_TT_NONE", indent, mark_ours=False)
 
             new_entries.append(entry)
+            if macro == "gsDPPipeSync":
+                dirty_pipe = False
+            elif macro in pipe_dirty_macros:
+                dirty_pipe = True
 
         if not changed:
             return gm.group(0)
+        if modified_dls is not None:
+            modified_dls.add(dl_name)
+        if rewritten_lut_indices is not None and inserted_luts:
+            rewritten_lut_indices[dl_name] = inserted_luts
         return hdr + ",".join(new_entries) + ("," if body.rstrip().endswith(",") else "") + ftr
 
     return rewrite_gfx_block
+
+
+def validate_generated_dls(
+    c_text: str,
+    label: str,
+    modified_dls: set[str] | None = None,
+    rewritten_lut_indices: dict[str, set[int]] | None = None,
+) -> None:
+    gfx_block_re = re.compile(r"Gfx\s+(\w+)\[\]\s*=\s*\{(.*?)\n?\};", re.DOTALL)
+    load_macros = (
+        "gsDPLoadTextureBlock",
+        "gsDPLoadTextureBlock_4b",
+        "gsDPLoadMultiBlock",
+        "gsDPLoadMultiBlock_4b",
+    )
+    tri_macros = ("gsSP1Triangle", "gsSP2Triangles", "gsSP1Quadrangle")
+
+    for gm in gfx_block_re.finditer(c_text):
+        dl_name, body = gm.group(1), gm.group(2)
+        lut_state: str | None = None
+        dirty_draw = False
+        dirty_pipe = False
+        is_mod = modified_dls is not None and dl_name in modified_dls
+        inserted_luts = (rewritten_lut_indices or {}).get(dl_name, set())
+        entries = split_top_level_calls(body)
+
+        for idx_e, entry in enumerate(entries):
+            stripped = entry.strip()
+            m_call = re.match(r"^(gs(?:DP|SP)\w+)\((.*)\)$", stripped, re.DOTALL)
+            if not m_call:
+                continue
+            macro, arg_str = m_call.group(1), m_call.group(2)
+
+            if macro == "gsDPPipeSync":
+                dirty_draw = False
+                dirty_pipe = False
+            elif macro in tri_macros:
+                dirty_draw = True
+                dirty_pipe = True
+            elif macro in ("gsSPDisplayList", "gsSPBranchList"):
+                dirty_pipe = True
+            elif macro == "gsDPSetTextureLUT":
+                if idx_e in inserted_luts and (dirty_draw or dirty_pipe):
+                    raise RuntimeError(
+                        f"validate_generated_dls[{label}] {dl_name}: rewriter-inserted {stripped} without preceding gsDPPipeSync()"
+                    )
+                if dirty_draw and is_mod and idx_e in inserted_luts:
+                    raise RuntimeError(
+                        f"validate_generated_dls[{label}] {dl_name}: {stripped} after draw without gsDPPipeSync()"
+                    )
+                lut_state = "RGBA16" if ("G_TT_RGBA16" in arg_str or "G_TT_IA16" in arg_str) else "NONE"
+            elif macro in load_macros:
+                if "G_IM_FMT_CI" in stripped:
+                    if lut_state == "NONE":
+                        raise RuntimeError(
+                            f"validate_generated_dls[{label}] {dl_name}: CI load under G_TT_NONE: {stripped}"
+                        )
+                elif any(fmt in stripped for fmt in ("G_IM_FMT_RGBA", "G_IM_FMT_IA", "G_IM_FMT_I")):
+                    if is_mod and lut_state == "RGBA16":
+                        raise RuntimeError(
+                            f"validate_generated_dls[{label}] {dl_name}: non-CI load under G_TT_RGBA16: {stripped}"
+                        )
 
 
 def main() -> None:
@@ -1005,7 +1144,18 @@ def main() -> None:
             return tlut_def + new_decl
         return new_decl
 
-    rewriter = make_gfx_rewriter(conversions, dropped_pal256, extern_ci4_syms, extern_i4_syms, seg_ci8_groups, seg_batches)
+    modified_dls: set[str] = set()
+    rewritten_lut_indices: dict[str, set[int]] = {}
+    rewriter = make_gfx_rewriter(
+        conversions,
+        dropped_pal256,
+        extern_ci4_syms,
+        extern_i4_syms,
+        seg_ci8_groups,
+        seg_batches,
+        rewritten_lut_indices=rewritten_lut_indices,
+        modified_dls=modified_dls,
+    )
     local_dir = os.path.dirname(args.in_c)
 
     tex_src = inc_re.sub(replace_decl, tex_src)
@@ -1040,6 +1190,12 @@ def main() -> None:
         if tlut_hdr_inc and exported_tlut_syms:
             dl_src = dl_src.replace(h_inc, f'{h_inc}\n#include "{tlut_hdr_inc}"', 1)
 
+        validate_generated_dls(
+            dl_src,
+            os.path.basename(args.dl_out_c),
+            modified_dls=modified_dls,
+            rewritten_lut_indices=rewritten_lut_indices,
+        )
         os.makedirs(os.path.dirname(args.dl_out_c), exist_ok=True)
         with open(args.dl_out_c, "w", encoding="utf-8", newline="\n") as df:
             df.write(dl_src)
@@ -1057,6 +1213,12 @@ def main() -> None:
         if header_additions:
             tex_src = tex_src.replace(h_inc, h_inc + "\n\n" + "\n".join(header_additions), 1)
 
+    validate_generated_dls(
+        tex_src,
+        os.path.basename(args.out_c),
+        modified_dls=modified_dls,
+        rewritten_lut_indices=rewritten_lut_indices,
+    )
     os.makedirs(os.path.dirname(args.out_c), exist_ok=True)
     with open(args.out_c, "w", encoding="utf-8", newline="\n") as f:
         f.write(tex_src)

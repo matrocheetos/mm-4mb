@@ -22,21 +22,21 @@ static u32 sSkybox64TexOffsets[] = {
 };
 
 static s32 sSkybox64TexSCoords[] = {
-    TC(31 * 0),
-    TC(31 * 1),
-    TC(31 * 2),
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 2),
 };
 
 static s32 sSkybox64TexTCoordsXZ[] = {
-    TC(31 * 0),
-    TC(31 * 1),
-    TC(31 * 2),
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 2),
 };
 
 static s32 sSkybox64TexTCoords[] = {
-    TC(31 * 0),
-    TC(31 * 1),
-    TC(31 * 0),
+    TC(62 * 0),
+    TC(62 * 1),
+    TC(62 * 0),
 };
 
 static SkyboxFaceParams sSkybox64FaceParams[] = {
@@ -144,7 +144,7 @@ s32 Skybox_CalculateFace64(SkyboxContext* skyboxCtx, Vtx* roomVtx, s32 roomVtxSt
 
             gDPLoadTextureTile(skyboxCtx->gfx++, (uintptr_t)skyboxCtx->staticSegments[0] + sSkybox64TexOffsets[faceNum],
                                G_IM_FMT_CI, G_IM_SIZ_8b, 64, texH, uls, ult, uls + 31, ult + 31, 0,
-                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
+                               G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                G_TX_NOLOD, G_TX_NOLOD);
             gSP1Quadrangle(skyboxCtx->gfx++, tl + 1, tl + 4, tl + 3, tl, 3);
         }
@@ -529,6 +529,7 @@ void Skybox_Reload(PlayState* play, SkyboxContext* skyboxCtx, s16 skyboxId) {
 }
 
 void Skybox_Init(GameState* gameState, SkyboxContext* skyboxCtx, s16 skyboxId) {
+    MM4MB_DBG_LOG("[MM4MB_DBG] SkyboxInit id=%d\n", skyboxId);
     skyboxCtx->shouldDraw = false;
     skyboxCtx->rot.x = skyboxCtx->rot.y = skyboxCtx->rot.z = 0.0f;
 

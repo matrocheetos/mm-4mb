@@ -53,6 +53,13 @@ def write_ci8_inc(path: str, indices: list[int]) -> None:
             f.write("    " + ", ".join(words[i : i + 4]) + ",\n")
 
 
+def _active_dims(w: int, h: int) -> tuple[int, int]:
+    """Return active (non-padding) skybox face dimensions for 128x64/128x128 or 64x32/64x64."""
+    act_w = w - 3 if w >= 128 else w - 1
+    act_h = (h - 3 if h >= 128 else h - 1) if h == w else (h - 1 if h >= 64 else h)
+    return act_w, act_h
+
+
 def downsample_2x2_ci8(
     indices: list[int],
     src_w: int,
@@ -62,22 +69,37 @@ def downsample_2x2_ci8(
 ) -> list[int]:
     dst_w = src_w // 2
     dst_h = src_h // 2
+    src_act_w, src_act_h = _active_dims(src_w, src_h)
+    dst_act_w, dst_act_h = _active_dims(dst_w, dst_h)
     cache: dict[tuple[int, int, int], int] = {}
     out: list[int] = [0] * (dst_w * dst_h)
 
-    for dy in range(dst_h):
+    for dy in range(dst_act_h):
         sy = dy * 2
-        row0 = sy * src_w
-        row1 = (sy + 1) * src_w
-        for dx in range(dst_w):
+        is_y_border = dy == 0 or dy == dst_act_h - 1
+        for dx in range(dst_act_w):
             sx = dx * 2
-            p00 = palette[indices[row0 + sx]]
-            p01 = palette[indices[row0 + sx + 1]]
-            p10 = palette[indices[row1 + sx]]
-            p11 = palette[indices[row1 + sx + 1]]
-            r = (p00[0] + p01[0] + p10[0] + p11[0] + 2) >> 2
-            g = (p00[1] + p01[1] + p10[1] + p11[1] + 2) >> 2
-            b = (p00[2] + p01[2] + p10[2] + p11[2] + 2) >> 2
+            if is_y_border or dx == 0 or dx == dst_act_w - 1:
+                # Preserve exact border texels for seamless cube edges without touching padding
+                out[dy * dst_w + dx] = indices[sy * src_w + sx]
+                continue
+
+            r_sum = 0
+            g_sum = 0
+            b_sum = 0
+            for oy, wy in ((-1, 1), (0, 2), (1, 1)):
+                cy = min(max(sy + oy, 0), src_act_h - 1)
+                row = cy * src_w
+                for ox, wx in ((-1, 1), (0, 2), (1, 1)):
+                    cx = min(max(sx + ox, 0), src_act_w - 1)
+                    w = wy * wx
+                    pr, pg, pb, _ = palette[indices[row + cx]]
+                    r_sum += pr * w
+                    g_sum += pg * w
+                    b_sum += pb * w
+            r = (r_sum + 8) >> 4
+            g = (g_sum + 8) >> 4
+            b = (b_sum + 8) >> 4
             key = (r, g, b)
             best_idx = cache.get(key)
             if best_idx is None:
@@ -96,6 +118,17 @@ def downsample_2x2_ci8(
                             break
                 cache[key] = best_idx
             out[dy * dst_w + dx] = best_idx
+
+    # Replicate adjacent active edge texel into padding column/row so bilinear filtering never samples padding
+    for dy in range(dst_act_h):
+        edge_idx = out[dy * dst_w + (dst_act_w - 1)]
+        for dx in range(dst_act_w, dst_w):
+            out[dy * dst_w + dx] = edge_idx
+    for dy in range(dst_act_h, dst_h):
+        src_row = (dst_act_h - 1) * dst_w
+        dst_row = dy * dst_w
+        for dx in range(dst_w):
+            out[dst_row + dx] = out[src_row + dx]
     return out
 
 
@@ -125,7 +158,10 @@ def main() -> None:
         src_w = 128
         src_h = 128 if idx == 4 else 64
         px = parse_ci8_inc(in_inc, src_w * src_h)
-        used_indices_set.update(px)
+        act_w, act_h = _active_dims(src_w, src_h)
+        for y in range(act_h):
+            row = y * src_w
+            used_indices_set.update(px[row : row + act_w])
         loaded_faces.append((inc_rel, inc_name, src_w, src_h, px))
 
     allowed_indices = sorted(used_indices_set)

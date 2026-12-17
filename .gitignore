@@ -22,12 +22,22 @@ docs/doxygen/
 *.n64
 *.v64
 
+# mm-4mb: never commit ROM-derived files (patches are published only as GitHub Release assets)
+*.bps
+*.ips
+*.aps
+*.xdelta
+baseroms/*/baserom*
+
 # Tools
 .venv/
 ctx.c
 *.c.m2c
 tools/*dSYM/
 graphs/
+
+# Local automated test outputs (per-conversation/agent logs, summaries, optional PNGs)
+tests/
 
 # Per-user configuration
 # If you want to use your own gitignore rules without modifying this file:

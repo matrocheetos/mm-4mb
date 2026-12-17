@@ -550,6 +550,7 @@ static s32 Object_LoadDeferredSlot(ObjectContext* objectCtx, s32 slot) {
     }
 
     if (seg == NULL) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] ObjDeferFail objId=%d need=%u\n", objId, (u32)alignedSize);
         return OBJECT_SLOT_NONE;
     }
 

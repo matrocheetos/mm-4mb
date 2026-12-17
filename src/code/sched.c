@@ -5,6 +5,7 @@
 #include "fault.h"
 #include "idle.h"
 #include "macros.h"
+#include "mm4mb_config.h"
 #include "regs.h"
 #include "libu64/stackcheck.h"
 #include "viconfig.h"
@@ -558,6 +559,7 @@ void Sched_SendNotifyMsg(Scheduler* sched) {
  * to stop the last dispatched audio task.
  */
 void Sched_SendAudioCancelMsg(Scheduler* sched) {
+    MM4MB_DBG_LOG("[MM4MB_DBG] AudioCancel\n");
     osSendMesg(&sched->interruptQueue, (OSMesg)RDP_AUDIO_CANCEL_MSG, OS_MESG_BLOCK);
 }
 

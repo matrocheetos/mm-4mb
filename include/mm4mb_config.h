@@ -43,10 +43,24 @@
 #define MM_4MB_DEMAND_PICTO 0
 #define MM_4MB_VISFBUF_ZBUF 0
 #define MM_4MB_MEM_HUD 0
+#define MM_4MB_MEM_HUD_DEFAULT_ON 0
 #define MM_4MB_DEMAND_OBJECTS 0
 #define MM_4MB_SINGLE_ROOM_LOAD 0
-#define MM_4MB_CPU_OPTS 1
+#define MM_4MB_CPU_OPTS 0
 #define MM_4MB_USB_LOG 0
+#endif
+
+#ifndef MM_4MB_DEBUG_LOG
+#define MM_4MB_DEBUG_LOG 0
+#endif
+
+#ifdef _LANGUAGE_C
+#if MM_4MB_DEBUG_LOG
+void MM4MB_DebugLog(const char* fmt, ...);
+#define MM4MB_DBG_LOG(...) MM4MB_DebugLog(__VA_ARGS__)
+#else
+#define MM4MB_DBG_LOG(...) ((void)0)
+#endif
 #endif
 
 #endif

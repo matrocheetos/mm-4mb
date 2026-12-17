@@ -39,6 +39,7 @@ endif
 #   n64-jp-1.1 N64 Japan 1.1 (WIP)
 #   n64-us     N64 USA (default)
 VERSION ?= n64-us
+MM4MB_BUILD_PROFILE ?= release
 # If COMPARE is 1, check the output md5sum after building
 COMPARE ?= 1
 # If NON_MATCHING is 1, define the NON_MATCHING C flag when building
@@ -105,10 +106,28 @@ endif
 
 PROJECT_DIR   := $(dir $(realpath $(firstword $(MAKEFILE_LIST))))
 
-BASEROM_DIR   := baseroms/$(VERSION)
-BUILD_DIR     := build/$(VERSION)
-EXTRACTED_DIR := extracted/$(VERSION)
-EXPECTED_DIR  := expected/$(BUILD_DIR)
+BASEROM_DIR      := baseroms/$(VERSION)
+SHARED_ASSET_DIR := build/$(VERSION)
+ifeq ($(MM4MB_BUILD_PROFILE),release)
+  BUILD_DIR         := build/$(VERSION)
+  ASSET_O_BUILD_DIR := $(BUILD_DIR)
+  PROFILE_CFLAGS    :=
+  PROFILE_DEFINES   :=
+else ifeq ($(MM4MB_BUILD_PROFILE),debug)
+  BUILD_DIR         := build/$(VERSION)-debug
+  ASSET_O_BUILD_DIR := build/$(VERSION)
+  PROFILE_CFLAGS    := -g
+  PROFILE_DEFINES   := -DMM_4MB_DEBUG_LOG=1
+else ifeq ($(MM4MB_BUILD_PROFILE),baseline8mb)
+  BUILD_DIR         := build/$(VERSION)-8mb
+  ASSET_O_BUILD_DIR := $(BUILD_DIR)
+  PROFILE_CFLAGS    := -g
+  PROFILE_DEFINES   := -DMM_4MB_MODE=0 -DMM_4MB_DEBUG_LOG=0
+else
+  $(error Unsupported MM4MB_BUILD_PROFILE $(MM4MB_BUILD_PROFILE))
+endif
+EXTRACTED_DIR    := extracted/$(VERSION)
+EXPECTED_DIR     := expected/$(BUILD_DIR)
 
 VERSION_MACRO := $(shell echo $(VERSION) | tr a-z-. A-Z__)
 GAME_VERSION := -DMM_VERSION=$(VERSION_MACRO)
@@ -151,7 +170,7 @@ OBJCOPY := $(MIPS_BINUTILS_PREFIX)objcopy
 OBJDUMP := $(MIPS_BINUTILS_PREFIX)objdump
 STRIP   := $(MIPS_BINUTILS_PREFIX)strip
 
-IINC := -Iinclude -Iinclude/libc -Isrc -I$(BUILD_DIR) -I. -I$(EXTRACTED_DIR)
+IINC := -Iinclude -Iinclude/libc -Isrc -I$(BUILD_DIR) -I$(SHARED_ASSET_DIR) -I. -I$(EXTRACTED_DIR)
 
 ifeq ($(KEEP_MDEBUG),0)
   RM_MDEBUG = $(OBJCOPY) --remove-section .mdebug $@
@@ -205,14 +224,19 @@ ATBLGEN       := tools/audio/atblgen
 AFILE_SIZES   := tools/audio/afile_sizes
 # We want linemarkers in sequence assembly files for better assembler error messages
 SEQ_CPP       := $(CPP) -x assembler-with-cpp -fno-dollars-in-identifiers
-SEQ_CPPFLAGS  := -D_LANGUAGE_ASEQ -DMML_VERSION=MML_VERSION_MM -I include -I include/audio -I include/tables/sfx -I $(BUILD_DIR)/assets/audio/soundfonts
+SEQ_CPPFLAGS  := -D_LANGUAGE_ASEQ -DMML_VERSION=MML_VERSION_MM -I include -I include/audio -I include/tables/sfx -I $(SHARED_ASSET_DIR)/assets/audio/soundfonts
 
 SBCFLAGS := --matching
 SFCFLAGS := --matching
 
 # Command to replace $(BUILD_DIR) in some files with the build path.
 # We can't use the C preprocessor for this because it won't substitute inside string literals.
-BUILD_DIR_REPLACE := sed -e 's|$$(BUILD_DIR)|$(BUILD_DIR)|g'
+BUILD_DIR_REPLACE := sed -e 's|$$(BUILD_DIR)|$(SHARED_ASSET_DIR)|g'
+ifeq ($(MM4MB_BUILD_PROFILE),debug)
+  SPEC_BUILD_DIR_REPLACE := sed -e 's|$$(BUILD_DIR)/assets/|$(ASSET_O_BUILD_DIR)/assets/|g' -e 's|$$(BUILD_DIR)|$(BUILD_DIR)|g'
+else
+  SPEC_BUILD_DIR_REPLACE := sed -e 's|$$(BUILD_DIR)/assets/audio/|$(SHARED_ASSET_DIR)/assets/audio/|g' -e 's|$$(BUILD_DIR)|$(BUILD_DIR)|g'
+endif
 
 CPPFLAGS += $(GAME_VERSION)
 
@@ -252,6 +276,10 @@ else
   MIPS_VERSION     := -mips2
 endif
 ASOPTFLAGS := -O1
+
+CFLAGS += $(PROFILE_CFLAGS)
+CPPFLAGS += $(PROFILE_DEFINES)
+C_DEFINES += $(PROFILE_DEFINES)
 
 # Use relocations and abi fpr names in the dump
 OBJDUMP_FLAGS := --disassemble --reloc --disassemble-zeroes -Mreg-names=32
@@ -330,26 +358,26 @@ endif
 
 SAMPLE_FILES         := $(foreach dir,$(SAMPLE_DIRS),$(wildcard $(dir)/*.wav))
 SAMPLE_EXTRACT_FILES := $(foreach dir,$(SAMPLE_EXTRACT_DIRS),$(wildcard $(dir)/*.wav))
-AIFC_FILES           := $(foreach f,$(SAMPLE_FILES),$(BUILD_DIR)/$(f:.wav=.aifc)) $(foreach f,$(SAMPLE_EXTRACT_FILES:.wav=.aifc),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%))
+AIFC_FILES           := $(foreach f,$(SAMPLE_FILES),$(SHARED_ASSET_DIR)/$(f:.wav=.aifc)) $(foreach f,$(SAMPLE_EXTRACT_FILES:.wav=.aifc),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%))
 SAMPLE_BLOBS_IN      := $(foreach dir,$(SAMPLE_EXTRACT_DIRS),$(wildcard $(dir)/*.bin))
-SAMPLE_BLOBS         := $(foreach f,$(SAMPLE_BLOBS_IN),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%))
+SAMPLE_BLOBS         := $(foreach f,$(SAMPLE_BLOBS_IN),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%))
 
 SAMPLEBANK_XMLS         := $(foreach dir,$(SAMPLEBANK_DIRS),$(wildcard $(dir)/*.xml))
 SAMPLEBANK_EXTRACT_XMLS := $(foreach dir,$(SAMPLEBANK_EXTRACT_DIRS),$(wildcard $(dir)/*.xml))
-SAMPLEBANK_BUILD_XMLS   := $(foreach f,$(SAMPLEBANK_XMLS),$(BUILD_DIR)/$f) $(foreach f,$(SAMPLEBANK_EXTRACT_XMLS),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%))
+SAMPLEBANK_BUILD_XMLS   := $(foreach f,$(SAMPLEBANK_XMLS),$(SHARED_ASSET_DIR)/$f) $(foreach f,$(SAMPLEBANK_EXTRACT_XMLS),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%))
 SAMPLEBANK_O_FILES      := $(foreach f,$(SAMPLEBANK_BUILD_XMLS),$(f:.xml=.o))
 SAMPLEBANK_DEP_FILES    := $(foreach f,$(SAMPLEBANK_O_FILES),$(f:.o=.d))
 
 SOUNDFONT_XMLS         := $(foreach dir,$(SOUNDFONT_DIRS),$(wildcard $(dir)/*.xml))
 SOUNDFONT_EXTRACT_XMLS := $(foreach dir,$(SOUNDFONT_EXTRACT_DIRS),$(wildcard $(dir)/*.xml))
-SOUNDFONT_BUILD_XMLS   := $(foreach f,$(SOUNDFONT_XMLS),$(BUILD_DIR)/$f) $(foreach f,$(SOUNDFONT_EXTRACT_XMLS),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%))
+SOUNDFONT_BUILD_XMLS   := $(foreach f,$(SOUNDFONT_XMLS),$(SHARED_ASSET_DIR)/$f) $(foreach f,$(SOUNDFONT_EXTRACT_XMLS),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%))
 SOUNDFONT_O_FILES      := $(foreach f,$(SOUNDFONT_BUILD_XMLS),$(f:.xml=.o))
 SOUNDFONT_HEADERS      := $(foreach f,$(SOUNDFONT_BUILD_XMLS),$(f:.xml=.h))
 SOUNDFONT_DEP_FILES    := $(foreach f,$(SOUNDFONT_O_FILES),$(f:.o=.d))
 
 SEQUENCE_FILES         := $(foreach dir,$(SEQUENCE_DIRS),$(wildcard $(dir)/*.seq))
 SEQUENCE_EXTRACT_FILES := $(foreach dir,$(SEQUENCE_EXTRACT_DIRS),$(wildcard $(dir)/*.seq))
-SEQUENCE_O_FILES       := $(foreach f,$(SEQUENCE_FILES),$(BUILD_DIR)/$(f:.seq=.o)) $(foreach f,$(SEQUENCE_EXTRACT_FILES:.seq=.o),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%))
+SEQUENCE_O_FILES       := $(foreach f,$(SEQUENCE_FILES),$(SHARED_ASSET_DIR)/$(f:.seq=.o)) $(foreach f,$(SEQUENCE_EXTRACT_FILES:.seq=.o),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%))
 SEQUENCE_DEP_FILES     := $(foreach f,$(SEQUENCE_O_FILES),$(f:.o=.d))
 
 SEQUENCE_TABLE := include/tables/sequence_table.h
@@ -367,21 +395,21 @@ ASSET_BIN_DIRS := $(ASSET_BIN_DIRS_EXTRACTED) $(ASSET_BIN_DIRS_COMMITTED)
 
 ASSET_FILES_BIN_EXTRACTED := $(foreach dir,$(ASSET_BIN_DIRS_EXTRACTED),$(wildcard $(dir)/*.bin))
 ASSET_FILES_BIN_COMMITTED := $(foreach dir,$(ASSET_BIN_DIRS_COMMITTED),$(wildcard $(dir)/*.bin))
-ASSET_FILES_OUT := $(foreach f,$(ASSET_FILES_BIN_EXTRACTED:.bin=.bin.inc.c),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%)) \
-                   $(foreach f,$(ASSET_FILES_BIN_COMMITTED:.bin=.bin.inc.c),$(BUILD_DIR)/$f)
+ASSET_FILES_OUT := $(foreach f,$(ASSET_FILES_BIN_EXTRACTED:.bin=.bin.inc.c),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%)) \
+                   $(foreach f,$(ASSET_FILES_BIN_COMMITTED:.bin=.bin.inc.c),$(SHARED_ASSET_DIR)/$f)
 
 TEXTURE_FILES_PNG_EXTRACTED := $(foreach dir,$(ASSET_BIN_DIRS_EXTRACTED),$(wildcard $(dir)/*.png))
 TEXTURE_FILES_PNG_COMMITTED := $(foreach dir,$(ASSET_BIN_DIRS_COMMITTED),$(wildcard $(dir)/*.png))
 TEXTURE_FILES_JPG_EXTRACTED := $(foreach dir,$(ASSET_BIN_DIRS_EXTRACTED),$(wildcard $(dir)/*.jpg))
 TEXTURE_FILES_JPG_COMMITTED := $(foreach dir,$(ASSET_BIN_DIRS_COMMITTED),$(wildcard $(dir)/*.jpg))
-TEXTURE_FILES_OUT := $(foreach f,$(TEXTURE_FILES_PNG_EXTRACTED:.png=.inc.c),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%)) \
-                     $(foreach f,$(TEXTURE_FILES_PNG_COMMITTED:.png=.inc.c),$(BUILD_DIR)/$f) \
-                     $(foreach f,$(TEXTURE_FILES_JPG_EXTRACTED:.jpg=.jpg.inc.c),$(f:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%)) \
-                     $(foreach f,$(TEXTURE_FILES_JPG_COMMITTED:.jpg=.jpg.inc.c),$(BUILD_DIR)/$f)
+TEXTURE_FILES_OUT := $(foreach f,$(TEXTURE_FILES_PNG_EXTRACTED:.png=.inc.c),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%)) \
+                     $(foreach f,$(TEXTURE_FILES_PNG_COMMITTED:.png=.inc.c),$(SHARED_ASSET_DIR)/$f) \
+                     $(foreach f,$(TEXTURE_FILES_JPG_EXTRACTED:.jpg=.jpg.inc.c),$(f:$(EXTRACTED_DIR)/%=$(SHARED_ASSET_DIR)/%)) \
+                     $(foreach f,$(TEXTURE_FILES_JPG_COMMITTED:.jpg=.jpg.inc.c),$(SHARED_ASSET_DIR)/$f)
 
 
 # Find all .o files included in the spec
-SPEC_O_FILES := $(shell $(CPP) $(CPPFLAGS) -I. $(SPEC) | $(BUILD_DIR_REPLACE) | sed -n -E 's/^[ \t]*include[ \t]*"([a-zA-Z0-9/_.-]+\.o)"/\1/p')
+SPEC_O_FILES := $(shell $(CPP) $(CPPFLAGS) -I. $(SPEC) | $(SPEC_BUILD_DIR_REPLACE) | sed -n -E 's/^[ \t]*include[ \t]*"([a-zA-Z0-9/_.-]+\.o)"/\1/p')
 
 # Split out reloc files
 O_FILES := $(filter-out %_reloc.o,$(SPEC_O_FILES))
@@ -408,7 +436,8 @@ $(shell mkdir -p $(foreach dir, \
                       $(SRC_DIRS) \
                       $(OTHER_DIRS), \
                     $(BUILD_DIR)/$(dir)))
-$(shell mkdir -p $(foreach dir, \
+$(shell mkdir -p $(foreach bd,$(sort $(BUILD_DIR) $(SHARED_ASSET_DIR)), \
+                    $(foreach dir, \
                       $(ASSET_BIN_DIRS) \
                       $(ASSET_BIN_DIRS_C_FILES) \
                       $(SAMPLE_DIRS) \
@@ -416,15 +445,16 @@ $(shell mkdir -p $(foreach dir, \
                       $(SOUNDFONT_DIRS) \
                       $(SEQUENCE_DIRS) \
                       $(ASSET_BIN_DIRS_COMMITTED),\
-                    $(BUILD_DIR)/$(dir)))
+                    $(bd)/$(dir))))
 ifneq ($(wildcard $(EXTRACTED_DIR)/assets),)
-$(shell mkdir -p $(foreach dir, \
+$(shell mkdir -p $(foreach bd,$(sort $(BUILD_DIR) $(SHARED_ASSET_DIR)), \
+                    $(foreach dir, \
                       $(SAMPLE_EXTRACT_DIRS) \
                       $(SAMPLEBANK_EXTRACT_DIRS) \
                       $(SOUNDFONT_EXTRACT_DIRS) \
                       $(SEQUENCE_EXTRACT_DIRS) \
                       $(ASSET_BIN_DIRS_EXTRACTED),\
-                    $(dir:$(EXTRACTED_DIR)/%=$(BUILD_DIR)/%)))
+                    $(dir:$(EXTRACTED_DIR)/%=$(bd)/%))))
 endif
 
 $(BUILD_DIR)/src/boot/build.o: C_DEFINES += -DBUILD_CREATOR="\"$(BUILD_CREATOR)\"" -DBUILD_DATE="\"$(BUILD_DATE)\"" -DBUILD_TIME="\"$(BUILD_TIME)\""
@@ -456,7 +486,7 @@ $(BUILD_DIR)/src/code/%.o: ASOPTFLAGS := -O2
 
 $(BUILD_DIR)/src/audio/%.o: OPTFLAGS := -O2
 
-$(BUILD_DIR)/assets/%.o: OPTFLAGS := -O1
+$(ASSET_O_BUILD_DIR)/assets/%.o: OPTFLAGS := -O1
 
 # file flags
 $(BUILD_DIR)/src/libultra/libc/ll.o: OPTFLAGS := -O1
@@ -495,7 +525,7 @@ endif
 
 else
 # Note that if adding additional assets directories for modding reasons these flags must also be used there
-$(BUILD_DIR)/assets/%.o: CFLAGS += -fno-zero-initialized-in-bss -fno-toplevel-reorder
+$(ASSET_O_BUILD_DIR)/assets/%.o: CFLAGS += -fno-zero-initialized-in-bss -fno-toplevel-reorder
 $(BUILD_DIR)/src/%.o: CFLAGS += -fexec-charset=euc-jp
 $(BUILD_DIR)/src/libultra/libc/ll.o: OPTFLAGS := -Ofast
 $(BUILD_DIR)/src/overlays/%.o: CFLAGS += -fno-merge-constants -mno-explicit-relocs -mno-split-addresses
@@ -534,7 +564,7 @@ $(BUILD_DIR)/src/overlays/gamestates/ovl_title/%.o: OPTFLAGS := $(OPTFLAGS_OZ)
 $(BUILD_DIR)/src/overlays/gamestates/ovl_opening/%.o: OPTFLAGS := $(OPTFLAGS_OZ)
 
 # Temporary: Hardcoded pointers in assets (specifically object_dmask and object_osn)
-$(BUILD_DIR)/assets/%.o: WARNINGS += -Wno-error=int-conversion
+$(ASSET_O_BUILD_DIR)/assets/%.o: WARNINGS += -Wno-error=int-conversion
 endif
 
 $(SHIFTJIS_O_FILES): CC_CHECK_WARNINGS += -Wno-multichar -Wno-type-limits -Wno-overflow
@@ -564,7 +594,7 @@ $(ROMC): $(ROM) $(ELF) $(BUILD_DIR)/dmadata/compress_ranges.txt
 
 $(ELF): $(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT) $(O_FILES) $(OVL_RELOC_FILES) $(LDSCRIPT) $(LD_FINAL_FILES) \
         $(SAMPLEBANK_O_FILES) $(SOUNDFONT_O_FILES) $(SEQUENCE_O_FILES) \
-        $(BUILD_DIR)/assets/audio/sequence_font_table.o
+        $(SHARED_ASSET_DIR)/assets/audio/sequence_font_table.o
 	$(LD) -T $(LDSCRIPT) -T $(LD_FINAL_FILES) --no-check-sections --accept-unknown-input-arch --emit-relocs --gc-sections -Map $(MAP) -o $@
 
 ## Order-only prerequisites 
@@ -591,7 +621,7 @@ clean:
 
 assetclean:
 	$(RM) -r $(EXTRACTED_DIR)
-	$(RM) -r $(BUILD_DIR)/assets
+	$(RM) -r $(SHARED_ASSET_DIR)/assets $(BUILD_DIR)/assets
 
 distclean: assetclean clean
 	$(MAKE) -C tools clean
@@ -659,11 +689,11 @@ all: rom compress
 
 #### Various Recipes ####
 
-$(BUILD_DIR)/%.ld: %.ld
+$(BUILD_DIR)/%.ld: %.ld include/mm4mb_config.h
 	$(CPP) $(CPPFLAGS) $(IINC) $< > $@
 
-$(BUILD_DIR)/spec: $(SPEC) $(SPEC_INCLUDES)
-	$(CPP) $(CPPFLAGS) -I. $< | $(BUILD_DIR_REPLACE) > $@
+$(BUILD_DIR)/spec: $(SPEC) $(SPEC_INCLUDES) include/mm4mb_config.h
+	$(CPP) $(CPPFLAGS) -I. $< | $(SPEC_BUILD_DIR_REPLACE) > $@
 
 $(LDSCRIPT): $(BUILD_DIR)/spec
 	$(MKLDSCRIPT) $< $@
@@ -714,7 +744,7 @@ endif
 	$(OBJDUMP_CMD)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/text/%.o: assets/text/%.c
+$(ASSET_O_BUILD_DIR)/assets/text/%.o: assets/text/%.c
 ifneq ($(COMPILER),gcc)
 # Preprocess text with modern cpp for varargs macros
 	$(CPP) -undef -D_LANGUAGE_C -D__sgi $(CPPFLAGS) $(IINC) $< -o $(@:.o=.c)
@@ -723,50 +753,51 @@ else
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 endif
 
-$(BUILD_DIR)/assets/%.o: assets/%.c
+$(ASSET_O_BUILD_DIR)/assets/%.o: assets/%.c
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/%.o: $(EXTRACTED_DIR)/assets/%.c
+$(ASSET_O_BUILD_DIR)/assets/%.o: $(EXTRACTED_DIR)/assets/%.c
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
 ifeq ($(COMPILER),gcc)
-$(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_fine_static.c $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/skybox_clear_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
-	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(BUILD_DIR)/assets/misc/skyboxes --out-c $@
+ifneq ($(MM4MB_BUILD_PROFILE),baseline8mb)
+$(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_fine_static.c $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_clear_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
+	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(SHARED_ASSET_DIR)/assets/misc/skyboxes --out-c $@
 
-$(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static.o: $(BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
+$(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_fine_static.o: $(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_fine_static_4mb.c $(filter $(SHARED_ASSET_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
 	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/misc/skyboxes $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_cloud_static.c $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/skybox_cloudy_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
-	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(BUILD_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(BUILD_DIR)/assets/misc/skyboxes --out-c $@
+$(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c: $(EXTRACTED_DIR)/assets/misc/skyboxes/d2_cloud_static.c $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c $(filter $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_cloudy_%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_skybox.py
+	$(PYTHON) tools/mm4mb_opt_skybox.py --in-c $< --tlut $(SHARED_ASSET_DIR)/assets/misc/skyboxes/skybox_tlut.rgba16.inc.c --build-dir $(SHARED_ASSET_DIR)/assets/misc/skyboxes --out-c $@
 
-$(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static.o: $(BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c $(filter $(BUILD_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
+$(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static.o: $(ASSET_O_BUILD_DIR)/assets/misc/skyboxes/d2_cloud_static_4mb.c $(filter $(SHARED_ASSET_DIR)/assets/misc/skyboxes/%,$(TEXTURE_FILES_OUT))
 	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/misc/skyboxes $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c: $(EXTRACTED_DIR)/assets/objects/object_mag/object_mag.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c tools/mm4mb_opt_mag.py
-	$(PYTHON) tools/mm4mb_opt_mag.py --in-c $< --zelda-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c --mask-in $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c --zelda-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_zelda_logo.ci8tlut.inc.c --mask-out $(BUILD_DIR)/assets/objects/object_mag/title_screen_majoras_mask.ci8tlut.inc.c --out-c $@
+$(ASSET_O_BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c: $(EXTRACTED_DIR)/assets/objects/object_mag/object_mag.c $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c tools/mm4mb_opt_mag.py
+	$(PYTHON) tools/mm4mb_opt_mag.py --in-c $< --zelda-in $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_zelda_logo.rgba32.inc.c --mask-in $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_majoras_mask.rgba32.inc.c --zelda-out $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_zelda_logo.ci8tlut.inc.c --mask-out $(SHARED_ASSET_DIR)/assets/objects/object_mag/title_screen_majoras_mask.ci8tlut.inc.c --out-c $@
 
-$(BUILD_DIR)/assets/objects/object_mag/object_mag.o: $(BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c $(filter $(BUILD_DIR)/assets/objects/object_mag/%,$(TEXTURE_FILES_OUT))
+$(ASSET_O_BUILD_DIR)/assets/objects/object_mag/object_mag.o: $(ASSET_O_BUILD_DIR)/assets/objects/object_mag/object_mag_4mb.c $(filter $(SHARED_ASSET_DIR)/assets/objects/object_mag/%,$(TEXTURE_FILES_OUT))
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c: $(EXTRACTED_DIR)/assets/interface/parameter_static/parameter_static.c $(filter $(BUILD_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_param.py tools/mm4mb_opt_gameplay_keep.py
-	$(PYTHON) tools/mm4mb_opt_param.py --in-c $< --build-dir $(BUILD_DIR)/assets/interface/parameter_static --out-c $@ --rel-dir assets/interface/parameter_static
+$(ASSET_O_BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c: $(EXTRACTED_DIR)/assets/interface/parameter_static/parameter_static.c $(filter $(SHARED_ASSET_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_param.py tools/mm4mb_opt_gameplay_keep.py
+	$(PYTHON) tools/mm4mb_opt_param.py --in-c $< --build-dir $(SHARED_ASSET_DIR)/assets/interface/parameter_static --out-c $@ --rel-dir assets/interface/parameter_static
 
-$(BUILD_DIR)/assets/interface/parameter_static/parameter_static.o: $(BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c $(filter $(BUILD_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT))
+$(ASSET_O_BUILD_DIR)/assets/interface/parameter_static/parameter_static.o: $(ASSET_O_BUILD_DIR)/assets/interface/parameter_static/parameter_static_4mb.c $(filter $(SHARED_ASSET_DIR)/assets/interface/parameter_static/%,$(TEXTURE_FILES_OUT) $(ASSET_FILES_OUT))
 	$(CC) -c $(CFLAGS) $(IINC) -I$(EXTRACTED_DIR)/assets/interface/parameter_static $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $@ $<
 	$(OBJCOPY_BIN)
 	$(RM_MDEBUG)
 
-MM4MB_OPT_FLAGS_gameplay_keep := --allow-ext-tlut gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex,gameplay_keep_Tex_052940,gameplay_keep_Tex_02CC30 --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h --force-i4 gEffWaterRippleTex,gEffShockwaveTex,gameplay_keep_Tex_014570 --stub-unused gameplay_keep_Tex_029EF8,gameplay_keep_Tex_032310,gameplay_keep_Tex_0357B0,gameplay_keep_Tex_04F2C0,gameplay_keep_Tex_053140,gameplay_keep_Tex_0643D0,gameplay_keep_Tex_067BD0,gameplay_keep_Tex_0683D0,gameplay_keep_Tex_08D3E0,gRecoveryHeartTex,gBombTex,gArrowTex,gHeartContainerTex --seg-batch gEffEnemyDeathFlameDL:0x08000000:i8_to_i4:-:gEffEnemyDeathFlame1Tex,gEffEnemyDeathFlame2Tex,gEffEnemyDeathFlame3Tex,gEffEnemyDeathFlame4Tex,gEffEnemyDeathFlame5Tex,gEffEnemyDeathFlame6Tex,gEffEnemyDeathFlame7Tex,gEffEnemyDeathFlame8Tex,gEffEnemyDeathFlame9Tex,gEffEnemyDeathFlame10Tex --seg-batch gEffBombExplosion1DL,gEffBombExplosion2DL:0x08000000:ia16_to_ia8:-:gEffBombExplosion1Tex,gEffBombExplosion2Tex,gEffBombExplosion3Tex,gEffBombExplosion4Tex,gEffBombExplosion5Tex,gEffBombExplosion6Tex,gEffBombExplosion7Tex,gEffBombExplosion8Tex --seg-batch gEffWaterSplashDL:0x08000000:i8_to_i4:-:gEffWaterSplash1Tex,gEffWaterSplash2Tex,gEffWaterSplash3Tex,gEffWaterSplash4Tex,gEffWaterSplash5Tex,gEffWaterSplash6Tex,gEffWaterSplash7Tex,gEffWaterSplash8Tex --seg-batch gEffFireFootprintDL:0x08000000:ia8_to_ia4:-:gEffFireFootprint1Tex,gEffFireFootprint2Tex,gEffFireFootprint3Tex,gEffFireFootprint4Tex,gEffFireFootprint5Tex,gEffFireFootprint6Tex,gEffFireFootprint7Tex,gEffFireFootprint8Tex --seg-batch gEffStoneDL:0x08000000:ia8_to_ia4:-:gEffStone1Tex,gEffStone2Tex,gEffStone3Tex,gEffStone4Tex,gEffStone5Tex,gEffStone6Tex,gEffStone7Tex,gEffStone8Tex --seg-batch gItemDropDL:0x08000000:rgba16_to_ci8:-:gDropRecoveryHeartTex,gDropBombTex,gDropBombchuTex,gDropUnknownPouchTex,gDropHeartPieceTex,gDropKeySmallTex,gDropMagicSmallTex,gDropDekuNutTex,gDropDekuStickTex,gDropMagicLargeTex,gDropArrows1Tex,gDropArrows2Tex,gDropArrows3Tex
+MM4MB_OPT_FLAGS_gameplay_keep := --allow-ext-tlut gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex,gameplay_keep_Tex_052940,gameplay_keep_Tex_02CC30 --tlut-header-out $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h --force-i4 gEffWaterRippleTex,gEffShockwaveTex,gameplay_keep_Tex_014570 --stub-unused gameplay_keep_Tex_029EF8,gameplay_keep_Tex_032310,gameplay_keep_Tex_0357B0,gameplay_keep_Tex_04F2C0,gameplay_keep_Tex_053140,gameplay_keep_Tex_0643D0,gameplay_keep_Tex_067BD0,gameplay_keep_Tex_0683D0,gameplay_keep_Tex_08D3E0,gRecoveryHeartTex,gBombTex,gArrowTex,gHeartContainerTex --seg-batch gEffEnemyDeathFlameDL:0x08000000:i8_to_i4:-:gEffEnemyDeathFlame1Tex,gEffEnemyDeathFlame2Tex,gEffEnemyDeathFlame3Tex,gEffEnemyDeathFlame4Tex,gEffEnemyDeathFlame5Tex,gEffEnemyDeathFlame6Tex,gEffEnemyDeathFlame7Tex,gEffEnemyDeathFlame8Tex,gEffEnemyDeathFlame9Tex,gEffEnemyDeathFlame10Tex --seg-batch gEffBombExplosion1DL,gEffBombExplosion2DL:0x08000000:ia16_to_ia8:-:gEffBombExplosion1Tex,gEffBombExplosion2Tex,gEffBombExplosion3Tex,gEffBombExplosion4Tex,gEffBombExplosion5Tex,gEffBombExplosion6Tex,gEffBombExplosion7Tex,gEffBombExplosion8Tex --seg-batch gEffWaterSplashDL:0x08000000:i8_to_i4:-:gEffWaterSplash1Tex,gEffWaterSplash2Tex,gEffWaterSplash3Tex,gEffWaterSplash4Tex,gEffWaterSplash5Tex,gEffWaterSplash6Tex,gEffWaterSplash7Tex,gEffWaterSplash8Tex --seg-batch gEffFireFootprintDL:0x08000000:ia8_to_ia4:-:gEffFireFootprint1Tex,gEffFireFootprint2Tex,gEffFireFootprint3Tex,gEffFireFootprint4Tex,gEffFireFootprint5Tex,gEffFireFootprint6Tex,gEffFireFootprint7Tex,gEffFireFootprint8Tex --seg-batch gEffStoneDL:0x08000000:ia8_to_ia4:-:gEffStone1Tex,gEffStone2Tex,gEffStone3Tex,gEffStone4Tex,gEffStone5Tex,gEffStone6Tex,gEffStone7Tex,gEffStone8Tex --seg-batch gItemDropDL:0x08000000:rgba16_to_ci8:-:gDropRecoveryHeartTex,gDropBombTex,gDropBombchuTex,gDropUnknownPouchTex,gDropHeartPieceTex,gDropKeySmallTex,gDropMagicSmallTex,gDropDekuNutTex,gDropDekuStickTex,gDropMagicLargeTex,gDropArrows1Tex,gDropArrows2Tex,gDropArrows3Tex
 MM4MB_OPT_FLAGS_object_kanban := --extern-ci4 gSignRectangularSideTex,gSignRectangularFrontTex,gSignPostWoodTex --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
 MM4MB_OPT_FLAGS_object_kusa := --extern-ci4 gameplay_keep_Tex_052940 --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
 MM4MB_OPT_FLAGS_object_trap := --extern-ci4 gameplay_keep_Tex_02CC30 --tlut-header-inc assets/objects/gameplay_keep/gameplay_keep_4mb_tluts.h
@@ -782,39 +813,39 @@ MM4MB_OPT_FLAGS_object_obj_tokeidai := --stub-unused gClockTowerUnusedBrickTex
 MM4MB_OPT_FLAGS_object_ani := --seg-batch gAniHeadDL:0x08000000:ci8_to_ci4:gAniEyeTLUT:gAniOpenEyeTex,gAniClosingEyeTex,gAniClosedEyeTex
 MM4MB_OPT_FLAGS_object_stk := --stub-unused gSkullKidUnusedMajorasMaskEyeTex,gSkullKidUnusedEye2Tex
 MM4MB_OPT_FLAGS_object_um := --seg-batch object_um_DL_00E6A8:0x08000000:ci8_to_ci4:object_um_TLUT_0130D0:gUmCremiaEyeOpenTex,gUmCremiaEyeHalfTex,gUmCremiaEyeClosedTex,gUmCremiaEyeHappyTex,gUmCremiaEyeAngryTex,gUmCremiaEyeSadTex --seg-batch object_um_DL_00E6A8:0x09000000:ci8_to_ci4:object_um_TLUT_0130D0:gUmMouthNormalTex,gUmMouthHappyTex,gUmMouthFrownTex,gUmMouthHangingOpenTex
-MM4MB_OPT_FLAGS_gameplay_field_keep := --allow-ext-tlut gameplay_field_keep_Tex_008A90 --tlut-header-out $(BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb_tluts.h
+MM4MB_OPT_FLAGS_gameplay_field_keep := --allow-ext-tlut gameplay_field_keep_Tex_008A90 --tlut-header-out $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb_tluts.h
 MM4MB_OPT_FLAGS_object_wood02 := --extern-ci4 gameplay_field_keep_Tex_008A90 --tlut-header-inc assets/objects/gameplay_field_keep/gameplay_field_keep_4mb_tluts.h
 
 define MM4MB_OPT_OBJ_RULE
-$$(BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h $$(filter $$(BUILD_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
-	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h --build-dir $$(BUILD_DIR)/assets/objects/$(1) --out-c $$@ --rel-dir assets/objects/$(1) $$(MM4MB_OPT_FLAGS_$(1))
+$$(ASSET_O_BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h $$(filter $$(SHARED_ASSET_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
+	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/objects/$(1)/$(1).h --build-dir $$(SHARED_ASSET_DIR)/assets/objects/$(1) --out-c $$@ --rel-dir assets/objects/$(1) $$(MM4MB_OPT_FLAGS_$(1))
 
-$$(BUILD_DIR)/assets/objects/$(1)/$(1).o: $$(BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c $$(filter $$(BUILD_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
+$$(ASSET_O_BUILD_DIR)/assets/objects/$(1)/$(1).o: $$(ASSET_O_BUILD_DIR)/assets/objects/$(1)/$(1)_4mb.c $$(filter $$(SHARED_ASSET_DIR)/assets/objects/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
 	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
 	$$(OBJCOPY_BIN)
 	$$(RM_MDEBUG)
 endef
 
-$(BUILD_DIR)/assets/objects/object_kanban/object_kanban_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
-$(BUILD_DIR)/assets/objects/object_kusa/object_kusa_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
-$(BUILD_DIR)/assets/objects/object_trap/object_trap_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
-$(BUILD_DIR)/assets/objects/object_wood02/object_wood02_4mb.c: $(BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb.c
+$(ASSET_O_BUILD_DIR)/assets/objects/object_kanban/object_kanban_4mb.c: $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(ASSET_O_BUILD_DIR)/assets/objects/object_kusa/object_kusa_4mb.c: $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(ASSET_O_BUILD_DIR)/assets/objects/object_trap/object_trap_4mb.c: $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_keep/gameplay_keep_4mb.c
+$(ASSET_O_BUILD_DIR)/assets/objects/object_wood02/object_wood02_4mb.c: $(ASSET_O_BUILD_DIR)/assets/objects/gameplay_field_keep/gameplay_field_keep_4mb.c
 
-$(foreach obj,gameplay_keep gameplay_field_keep object_link_child object_link_zora object_link_goron object_link_nuts object_link_boy object_obj_tokeidai object_dog object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn object_box object_syokudai object_tokei_turret object_kibako object_pst object_wdor01 object_wdor02 object_wdor03 object_wdor04 object_niw object_f52_obj object_cs object_tokei_step object_an1 object_dai object_in2 object_boj object_an2 object_toryo object_sth object_ka object_bal object_dmask object_zog object_mamenoki object_tsubo object_kumo30 object_dor01 object_rb object_lbfshot object_pr object_gi_shield_2 object_zo object_taru object_tanron4 object_gi_zoramask object_crow object_gs object_rr object_sek object_obj_yasi object_kanban object_kusa object_trap object_fish object_bombiwa object_ani object_um object_ikana_obj object_stk object_wood02 object_moonend object_kaizoku_obj object_al object_ha object_fsn object_snowman object_ma2 object_dt object_keikoku_obj object_dekubaba object_tsn object_and object_nb object_uch object_horse_link_child object_jso object_dnj object_ikn_demo object_dodongo object_bai object_thiefbird object_icefloe object_moonston object_ge1 object_yb object_slime object_bb object_rat object_bat object_oF1d_map object_ah object_firefly object_giant object_gi_reserve00,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
+$(foreach obj,gameplay_keep gameplay_field_keep object_link_child object_link_zora object_link_goron object_link_nuts object_link_boy object_obj_tokeidai object_dog object_fall object_test3 object_f53_obj object_daiku object_dnt object_mm object_sdn object_keikoku_demo object_stk2 object_osn object_box object_syokudai object_tokei_turret object_kibako object_lodmoon object_pst object_wdor01 object_wdor02 object_wdor03 object_wdor04 object_niw object_f52_obj object_cs object_tokei_step object_an1 object_dai object_in2 object_boj object_an2 object_toryo object_sth object_ka object_bal object_dmask object_zog object_mamenoki object_tsubo object_kumo30 object_dor01 object_rb object_lbfshot object_pr object_gi_shield_2 object_zo object_taru object_tanron4 object_gi_zoramask object_crow object_gs object_rr object_sek object_obj_yasi object_kanban object_kusa object_trap object_fish object_bombiwa object_ani object_um object_ikana_obj object_stk object_wood02 object_moonend object_kaizoku_obj object_al object_ha object_fsn object_snowman object_ma2 object_dt object_keikoku_obj object_dekubaba object_tsn object_and object_nb object_uch object_horse_link_child object_jso object_dnj object_ikn_demo object_dodongo object_bai object_thiefbird object_icefloe object_moonston object_ge1 object_yb object_slime object_bb object_rat object_bat object_oF1d_map object_ah object_firefly object_giant object_gi_reserve00,$(eval $(call MM4MB_OPT_OBJ_RULE,$(obj))))
 
 define MM4MB_OPT_SCENE_RULE
-$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.h $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
-	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h --build-dir $$(BUILD_DIR)/assets/scenes/$(1) --out-c $$@ --rel-dir assets/scenes/$(1) --dl-in-c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c --dl-out-c $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c --tlut-header-out $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb_tluts.h --tlut-header-inc assets/scenes/$(1)/$(1)_4mb_tluts.h
+$$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c: $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.h $$(filter $$(SHARED_ASSET_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT)) tools/mm4mb_opt_gameplay_keep.py
+	$$(PYTHON) tools/mm4mb_opt_gameplay_keep.py --in-c $$< --in-h $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1).h --build-dir $$(SHARED_ASSET_DIR)/assets/scenes/$(1) --out-c $$@ --rel-dir assets/scenes/$(1) --dl-in-c $$(EXTRACTED_DIR)/assets/scenes/$(1)/$(1)_room_00.c --dl-out-c $$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c --tlut-header-out $$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb_tluts.h --tlut-header-inc assets/scenes/$(1)/$(1)_4mb_tluts.h
 
-$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c
+$$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c: $$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c
 	@touch $$@
 
-$$(BUILD_DIR)/assets/scenes/$(1)/$(1).o: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
+$$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1).o: $$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_4mb.c $$(filter $$(SHARED_ASSET_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
 	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
 	$$(OBJCOPY_BIN)
 	$$(RM_MDEBUG)
 
-$$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00.o: $$(BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c $$(filter $$(BUILD_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
+$$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00.o: $$(ASSET_O_BUILD_DIR)/assets/scenes/$(1)/$(1)_room_00_4mb.c $$(filter $$(SHARED_ASSET_DIR)/assets/scenes/$(1)/%,$$(TEXTURE_FILES_OUT) $$(ASSET_FILES_OUT))
 	$$(CC) -c $$(CFLAGS) $$(IINC) $$(WARNINGS) $$(C_DEFINES) $$(MIPS_VERSION) $$(ENDIAN) $$(OPTFLAGS) -o $$@ $$<
 	$$(OBJCOPY_BIN)
 	$$(RM_MDEBUG)
@@ -827,23 +858,24 @@ $(BUILD_DIR)/src/code/mm4mb_scene_obj_table.inc.c: include/tables/scene_table.h 
 
 $(BUILD_DIR)/src/code/z_scene.o: $(BUILD_DIR)/src/code/mm4mb_scene_obj_table.inc.c
 endif
+endif
 
-$(BUILD_DIR)/%.yar.o: $(BUILD_DIR)/%.o
+$(ASSET_O_BUILD_DIR)/%.yar.o: $(ASSET_O_BUILD_DIR)/%.o
 	$(MAKEYAR) $< $(@:.yar.o=.yar.bin) $(@:.yar.o=.symbols.o)
 	$(OBJCOPY) -I binary -O elf32-big $(@:.yar.o=.yar.bin) $@
 
 $(BUILD_DIR)/baserom/%.o: $(EXTRACTED_DIR)/baserom/%
 	$(OBJCOPY) -I binary -O elf32-big $< $@
 
-$(BUILD_DIR)/assets/text/message_data.enc.h: assets/text/message_data.h assets/text/charmap.txt
+$(SHARED_ASSET_DIR)/assets/text/message_data.enc.h: assets/text/message_data.h assets/text/charmap.txt
 	$(CPP) $(CPPFLAGS) -I$(EXTRACTED_DIR) $< | $(PYTHON) tools/text/msgenc.py --encoding nes --charmap assets/text/charmap.txt - $@
 
-$(BUILD_DIR)/assets/text/message_data_staff.enc.h: assets/text/message_data_staff.h assets/text/charmap.txt
+$(SHARED_ASSET_DIR)/assets/text/message_data_staff.enc.h: assets/text/message_data_staff.h assets/text/charmap.txt
 	$(CPP) $(CPPFLAGS) -I$(EXTRACTED_DIR) $< | $(PYTHON) tools/text/msgenc.py --encoding credits --charmap assets/text/charmap.txt - $@
 
-$(BUILD_DIR)/assets/text/message_data_static.o: $(BUILD_DIR)/assets/text/message_data.enc.h
-$(BUILD_DIR)/assets/text/staff_message_data_static.o: $(BUILD_DIR)/assets/text/message_data_staff.enc.h
-$(BUILD_DIR)/src/code/z_message.o: $(BUILD_DIR)/assets/text/message_data.enc.h $(BUILD_DIR)/assets/text/message_data_staff.enc.h
+$(ASSET_O_BUILD_DIR)/assets/text/message_data_static.o: $(SHARED_ASSET_DIR)/assets/text/message_data.enc.h
+$(ASSET_O_BUILD_DIR)/assets/text/staff_message_data_static.o: $(SHARED_ASSET_DIR)/assets/text/message_data_staff.enc.h
+$(BUILD_DIR)/src/code/z_message.o: $(SHARED_ASSET_DIR)/assets/text/message_data.enc.h $(SHARED_ASSET_DIR)/assets/text/message_data_staff.enc.h
 
 $(BUILD_DIR)/src/overlays/%_reloc.o: $(BUILD_DIR)/spec
 	$(FADO) $$(tools/buildtools/reloc_prereq $< $(*F)) -n $(*F) -o $(@:.o=.s) -M $(@:.o=.d)
@@ -859,7 +891,7 @@ $(BUILD_DIR)/src/code/z_game_over.o: src/code/z_game_over.c
 	$(RM_MDEBUG)
 
 # Incremental link audio/session_init data into rodata
-$(BUILD_DIR)/src/audio/session_init.o: src/audio/session_init.c $(BUILD_DIR)/assets/audio/soundfont_sizes.h $(BUILD_DIR)/assets/audio/sequence_sizes.h
+$(BUILD_DIR)/src/audio/session_init.o: src/audio/session_init.c $(SHARED_ASSET_DIR)/assets/audio/soundfont_sizes.h $(SHARED_ASSET_DIR)/assets/audio/sequence_sizes.h
 	$(CC_CHECK_COMP) $(CC_CHECK_FLAGS) $(IINC) $(CC_CHECK_WARNINGS) $(C_DEFINES) $(MIPS_BUILTIN_DEFS) $<
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -o $(@:.o=.tmp) $<
 	$(LD) -r -T linker_scripts/data_with_rodata.ld $(@:.o=.tmp) -o $@
@@ -883,19 +915,19 @@ $(BUILD_DIR)/%.o: %.c
 
 # Build C files from assets
 
-$(BUILD_DIR)/assets/%.inc.c: assets/%.png
+$(SHARED_ASSET_DIR)/assets/%.inc.c: assets/%.png
 	$(ZAPD) btex -eh -tt $(subst .,,$(suffix $*)) -i $< -o $@
 
-$(BUILD_DIR)/assets/%.inc.c: $(EXTRACTED_DIR)/assets/%.png
+$(SHARED_ASSET_DIR)/assets/%.inc.c: $(EXTRACTED_DIR)/assets/%.png
 	$(ZAPD) btex -eh -tt $(subst .,,$(suffix $*)) -i $< -o $@
 
-$(BUILD_DIR)/assets/%.bin.inc.c: assets/%.bin
+$(SHARED_ASSET_DIR)/assets/%.bin.inc.c: assets/%.bin
 	$(ZAPD) bblb -eh -i $< -o $@
 
-$(BUILD_DIR)/assets/%.bin.inc.c: $(EXTRACTED_DIR)/assets/%.bin
+$(SHARED_ASSET_DIR)/assets/%.bin.inc.c: $(EXTRACTED_DIR)/assets/%.bin
 	$(ZAPD) bblb -eh -i $< -o $@
 
-$(BUILD_DIR)/assets/%.jpg.inc.c: assets/%.jpg
+$(SHARED_ASSET_DIR)/assets/%.jpg.inc.c: assets/%.jpg
 	$(ZAPD) bren -eh -i $< -o $@
 
 $(BUILD_DIR)/%.schl.inc: %.schl
@@ -906,27 +938,27 @@ $(BUILD_DIR)/%.schl.inc: %.schl
 AUDIO_BUILD_DEBUG ?= 0
 ifeq ($(AUDIO_BUILD_DEBUG),1)
   # for debugging only, make soundfonts depend on samplebanks so they can be linked against
-  $(BUILD_DIR)/assets/audio/soundfonts/%.o: $(SAMPLEBANK_O_FILES)
+  $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.o: $(SAMPLEBANK_O_FILES)
 endif
 
 # first build samples...
 
-.PRECIOUS: $(BUILD_DIR)/assets/audio/samples/%.aifc
-.PRECIOUS: $(BUILD_DIR)/assets/audio/samples/%.half.aifc
+.PRECIOUS: $(SHARED_ASSET_DIR)/assets/audio/samples/%.aifc
+.PRECIOUS: $(SHARED_ASSET_DIR)/assets/audio/samples/%.half.aifc
 
-$(BUILD_DIR)/assets/audio/samples/%.half.aifc: assets/audio/samples/%.half.wav
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.half.aifc: assets/audio/samples/%.half.wav
 	$(SAMPLECONV) vadpcm-half $< $@
 
-$(BUILD_DIR)/assets/audio/samples/%.half.aifc: $(EXTRACTED_DIR)/assets/audio/samples/%.half.wav
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.half.aifc: $(EXTRACTED_DIR)/assets/audio/samples/%.half.wav
 	$(SAMPLECONV) vadpcm-half $< $@
 ifeq ($(AUDIO_BUILD_DEBUG),1)
 	@(cmp $(<D)/aifc/$(<F:.half.wav=.half.aifc) $@ && echo "$(<F) OK") || (mkdir -p NONMATCHINGS/$(<D) && cp $(<D)/aifc/$(<F:.half.wav=.half.aifc) NONMATCHINGS/$(<D)/$(<F:.half.wav=.half.aifc))
 endif
 
-$(BUILD_DIR)/assets/audio/samples/%.aifc: assets/audio/samples/%.wav
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.aifc: assets/audio/samples/%.wav
 	$(SAMPLECONV) vadpcm $< $@
 
-$(BUILD_DIR)/assets/audio/samples/%.aifc: $(EXTRACTED_DIR)/assets/audio/samples/%.wav
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.aifc: $(EXTRACTED_DIR)/assets/audio/samples/%.wav
 	$(SAMPLECONV) vadpcm $< $@
 ifeq ($(AUDIO_BUILD_DEBUG),1)
 	@(cmp $(<D)/aifc/$(<F:.wav=.aifc) $@ && echo "$(<F) OK") || (mkdir -p NONMATCHINGS/$(<D) && cp $(<D)/aifc/$(<F:.wav=.aifc) NONMATCHINGS/$(<D)/$(<F:.wav=.aifc))
@@ -934,50 +966,50 @@ endif
 
 # then assemble the samplebanks...
 
-$(BUILD_DIR)/assets/audio/samples/%.bin: assets/audio/samples/%.bin
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.bin: assets/audio/samples/%.bin
 	cp $< $@
 
-$(BUILD_DIR)/assets/audio/samples/%.bin: $(EXTRACTED_DIR)/assets/audio/samples/%.bin
+$(SHARED_ASSET_DIR)/assets/audio/samples/%.bin: $(EXTRACTED_DIR)/assets/audio/samples/%.bin
 	cp $< $@
 
-.PRECIOUS: $(BUILD_DIR)/assets/audio/samplebanks/%.xml
+.PRECIOUS: $(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.xml
 
-$(BUILD_DIR)/assets/audio/samplebanks/%.xml: assets/audio/samplebanks/%.xml
+$(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.xml: assets/audio/samplebanks/%.xml
 	cat $< | $(BUILD_DIR_REPLACE) > $@
 
-$(BUILD_DIR)/assets/audio/samplebanks/%.xml: $(EXTRACTED_DIR)/assets/audio/samplebanks/%.xml
+$(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.xml: $(EXTRACTED_DIR)/assets/audio/samplebanks/%.xml
 	cat $< | $(BUILD_DIR_REPLACE) > $@
 
-.PRECIOUS: $(BUILD_DIR)/assets/audio/samplebanks/%.s
-$(BUILD_DIR)/assets/audio/samplebanks/%.s: $(BUILD_DIR)/assets/audio/samplebanks/%.xml | $(AIFC_FILES) $(SAMPLE_BLOBS)
+.PRECIOUS: $(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.s
+$(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.s: $(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.xml | $(AIFC_FILES) $(SAMPLE_BLOBS)
 	$(SBC) $(SBCFLAGS) --makedepend $(@:.s=.d) $< $@
 
 -include $(SAMPLEBANK_DEP_FILES)
 
-$(BUILD_DIR)/assets/audio/samplebanks/%.o: $(BUILD_DIR)/assets/audio/samplebanks/%.s
+$(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.o: $(SHARED_ASSET_DIR)/assets/audio/samplebanks/%.s
 	$(AS) $(ASFLAGS) $< -o $@
 ifeq ($(AUDIO_BUILD_DEBUG),1)
 	$(OBJCOPY) -O binary --only-section .rodata $@ $(@:.o=.bin)
-	@cmp $(@:.o=.bin) $(patsubst $(BUILD_DIR)/assets/audio/samplebanks/%,$(EXTRACTED_DIR)/baserom_audiotest/audiotable_files/%,$(@:.o=.bin)) && echo "$(<F) OK"
+	@cmp $(@:.o=.bin) $(patsubst $(SHARED_ASSET_DIR)/assets/audio/samplebanks/%,$(EXTRACTED_DIR)/baserom_audiotest/audiotable_files/%,$(@:.o=.bin)) && echo "$(<F) OK"
 endif
 
 # also assemble the soundfonts and generate the associated headers...
 
-$(BUILD_DIR)/assets/audio/soundfonts/%.xml: assets/audio/soundfonts/%.xml
+$(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.xml: assets/audio/soundfonts/%.xml
 	cat $< | $(BUILD_DIR_REPLACE) > $@
 
-$(BUILD_DIR)/assets/audio/soundfonts/%.xml: $(EXTRACTED_DIR)/assets/audio/soundfonts/%.xml
+$(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.xml: $(EXTRACTED_DIR)/assets/audio/soundfonts/%.xml
 	cat $< | $(BUILD_DIR_REPLACE) > $@
 
-.PRECIOUS: $(BUILD_DIR)/assets/audio/soundfonts/%.c $(BUILD_DIR)/assets/audio/soundfonts/%.h $(BUILD_DIR)/assets/audio/soundfonts/%.name
-$(BUILD_DIR)/assets/audio/soundfonts/%.c $(BUILD_DIR)/assets/audio/soundfonts/%.h $(BUILD_DIR)/assets/audio/soundfonts/%.name: $(BUILD_DIR)/assets/audio/soundfonts/%.xml | $(SAMPLEBANK_BUILD_XMLS) $(AIFC_FILES)
+.PRECIOUS: $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.c $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.h $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.name
+$(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.c $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.h $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.name: $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.xml | $(SAMPLEBANK_BUILD_XMLS) $(AIFC_FILES)
 # This rule can be triggered for either the .c or .h file, so $@ may refer to either the .c or .h file. A simple
 # substitution $(@:.c=.h) will fail ~50% of the time with -j. Instead, don't assume anything about the suffix of $@.
 	$(SFC) $(SFCFLAGS)  --makedepend $(basename $@).d $< $(basename $@).c $(basename $@).h $(basename $@).name
 
 -include $(SOUNDFONT_DEP_FILES)
 
-$(BUILD_DIR)/assets/audio/soundfonts/%.o: $(BUILD_DIR)/assets/audio/soundfonts/%.c $(BUILD_DIR)/assets/audio/soundfonts/%.name
+$(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.o: $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.c $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%.name
 # compile c to unlinked object
 	$(CC) -c $(CFLAGS) $(IINC) $(WARNINGS) $(C_DEFINES) $(MIPS_VERSION) $(ENDIAN) $(OPTFLAGS) -I include/audio -o $(@:.o=.tmp) $<
 # partial link
@@ -992,45 +1024,45 @@ $(BUILD_DIR)/assets/audio/soundfonts/%.o: $(BUILD_DIR)/assets/audio/soundfonts/%
 ifeq ($(AUDIO_BUILD_DEBUG),1)
 	$(LD) $(foreach f,$(SAMPLEBANK_O_FILES),-R $f) -T linker_scripts/soundfont.ld $@ -o $(@:.o=.elf)
 	$(OBJCOPY) -O binary -j.rodata $(@:.o=.elf) $(@:.o=.bin)
-	@(cmp $(@:.o=.bin) $(patsubst $(BUILD_DIR)/assets/audio/soundfonts/%,$(EXTRACTED_DIR)/baserom_audiotest/audiobank_files/%,$(@:.o=.bin)) && echo "$(<F) OK" || (mkdir -p NONMATCHINGS/soundfonts && cp $(@:.o=.bin) NONMATCHINGS/soundfonts/$(@F:.o=.bin)))
+	@(cmp $(@:.o=.bin) $(patsubst $(SHARED_ASSET_DIR)/assets/audio/soundfonts/%,$(EXTRACTED_DIR)/baserom_audiotest/audiobank_files/%,$(@:.o=.bin)) && echo "$(<F) OK" || (mkdir -p NONMATCHINGS/soundfonts && cp $(@:.o=.bin) NONMATCHINGS/soundfonts/$(@F:.o=.bin)))
 endif
 
 # then assemble the sequences...
 
-$(BUILD_DIR)/assets/audio/sequences/%.o: assets/audio/sequences/%.seq include/audio/aseq.h $(SEQUENCE_TABLE) | $(SOUNDFONT_HEADERS)
+$(SHARED_ASSET_DIR)/assets/audio/sequences/%.o: assets/audio/sequences/%.seq include/audio/aseq.h $(SEQUENCE_TABLE) | $(SOUNDFONT_HEADERS)
 	$(SEQ_CPP) $(SEQ_CPPFLAGS) $< -o $(@:.o=.s) -MMD -MT $@
-	$(AS) $(ASFLAGS) -I $(BUILD_DIR)/assets/audio/soundfonts -I include/audio -I $(dir $<) $(@:.o=.s) -o $@
+	$(AS) $(ASFLAGS) -I $(SHARED_ASSET_DIR)/assets/audio/soundfonts -I include/audio -I $(dir $<) $(@:.o=.s) -o $@
 
-$(BUILD_DIR)/assets/audio/sequences/%.o: $(EXTRACTED_DIR)/assets/audio/sequences/%.seq include/audio/aseq.h $(SEQUENCE_TABLE) | $(SOUNDFONT_HEADERS)
+$(SHARED_ASSET_DIR)/assets/audio/sequences/%.o: $(EXTRACTED_DIR)/assets/audio/sequences/%.seq include/audio/aseq.h $(SEQUENCE_TABLE) | $(SOUNDFONT_HEADERS)
 	$(SEQ_CPP) $(SEQ_CPPFLAGS) $< -o $(@:.o=.s) -MMD -MT $@
-	$(AS) $(ASFLAGS) -I $(BUILD_DIR)/assets/audio/soundfonts -I include/audio -I $(dir $<) $(@:.o=.s) -o $@
+	$(AS) $(ASFLAGS) -I $(SHARED_ASSET_DIR)/assets/audio/soundfonts -I include/audio -I $(dir $<) $(@:.o=.s) -o $@
 ifeq ($(AUDIO_BUILD_DEBUG),1)
 	$(OBJCOPY) -O binary -j.data $@ $(@:.o=.aseq)
-	@(cmp $(@:.o=.aseq) $(patsubst $(BUILD_DIR)/assets/audio/sequences/%,$(EXTRACTED_DIR)/baserom_audiotest/audioseq_files/%,$(@:.o=.aseq)) && echo "$(<F) OK" || (mkdir -p NONMATCHINGS/sequences && cp $(@:.o=.aseq) NONMATCHINGS/sequences/$(@F:.o=.aseq)))
+	@(cmp $(@:.o=.aseq) $(patsubst $(SHARED_ASSET_DIR)/assets/audio/sequences/%,$(EXTRACTED_DIR)/baserom_audiotest/audioseq_files/%,$(@:.o=.aseq)) && echo "$(<F) OK" || (mkdir -p NONMATCHINGS/sequences && cp $(@:.o=.aseq) NONMATCHINGS/sequences/$(@F:.o=.aseq)))
 endif
 
 -include $(SEQUENCE_DEP_FILES)
 
 # put together the tables
 
-$(BUILD_DIR)/assets/audio/samplebank_table.h: $(SAMPLEBANK_BUILD_XMLS)
+$(SHARED_ASSET_DIR)/assets/audio/samplebank_table.h: $(SAMPLEBANK_BUILD_XMLS)
 	$(ATBLGEN) --banks $@ $^
 
-$(BUILD_DIR)/assets/audio/soundfont_table.h: $(SOUNDFONT_BUILD_XMLS) $(SAMPLEBANK_BUILD_XMLS)
+$(SHARED_ASSET_DIR)/assets/audio/soundfont_table.h: $(SOUNDFONT_BUILD_XMLS) $(SAMPLEBANK_BUILD_XMLS)
 	$(ATBLGEN) --fonts $@ $(SOUNDFONT_BUILD_XMLS)
 
 SEQ_ORDER_DEFS := -DDEFINE_SEQUENCE_PTR\(name,seqId,_2,_3,_4\)=*\(name,seqId\) \
                   -DDEFINE_SEQUENCE\(name,seqId,_2,_3,_4\)=\(name,seqId\)
-$(BUILD_DIR)/assets/audio/sequence_order.in: $(SEQUENCE_TABLE)
+$(SHARED_ASSET_DIR)/assets/audio/sequence_order.in: $(SEQUENCE_TABLE)
 	$(CPP) $(CPPFLAGS) $< $(SEQ_ORDER_DEFS) -o $@
 
-$(BUILD_DIR)/assets/audio/sequence_font_table.s: $(BUILD_DIR)/assets/audio/sequence_order.in $(SEQUENCE_O_FILES)
+$(SHARED_ASSET_DIR)/assets/audio/sequence_font_table.s: $(SHARED_ASSET_DIR)/assets/audio/sequence_order.in $(SEQUENCE_O_FILES)
 	$(ATBLGEN) --sequences $@ $^
 
 # build the tables into objects, move data -> rodata
 
-$(BUILD_DIR)/src/audio/tables/samplebank_table.o: src/audio/tables/samplebank_table.c $(BUILD_DIR)/assets/audio/samplebank_table.h
-$(BUILD_DIR)/src/audio/tables/soundfont_table.o: src/audio/tables/soundfont_table.c $(BUILD_DIR)/assets/audio/soundfont_table.h $(SOUNDFONT_HEADERS)
+$(BUILD_DIR)/src/audio/tables/samplebank_table.o: src/audio/tables/samplebank_table.c $(SHARED_ASSET_DIR)/assets/audio/samplebank_table.h
+$(BUILD_DIR)/src/audio/tables/soundfont_table.o: src/audio/tables/soundfont_table.c $(SHARED_ASSET_DIR)/assets/audio/soundfont_table.h $(SOUNDFONT_HEADERS)
 $(BUILD_DIR)/src/audio/tables/sequence_table.o: src/audio/tables/sequence_table.c $(SEQUENCE_TABLE)
 
 $(BUILD_DIR)/src/audio/tables/sequence_table.o: CFLAGS += -I include/tables
@@ -1042,15 +1074,15 @@ $(BUILD_DIR)/src/audio/tables/%.o: src/audio/tables/%.c
 	@$(RM) $(@:.o=.tmp)
 	$(RM_MDEBUG)
 
-$(BUILD_DIR)/assets/audio/sequence_font_table.o: $(BUILD_DIR)/assets/audio/sequence_font_table.s
+$(SHARED_ASSET_DIR)/assets/audio/sequence_font_table.o: $(SHARED_ASSET_DIR)/assets/audio/sequence_font_table.s
 	$(AS) $(ASFLAGS) $< -o $@
 
 # make headers with file sizes and amounts
 
-$(BUILD_DIR)/assets/audio/soundfont_sizes.h: $(SOUNDFONT_O_FILES)
+$(SHARED_ASSET_DIR)/assets/audio/soundfont_sizes.h: $(SOUNDFONT_O_FILES)
 	$(AFILE_SIZES) $@ NUM_SOUNDFONTS SOUNDFONT_SIZES .rodata $^
 
-$(BUILD_DIR)/assets/audio/sequence_sizes.h: $(SEQUENCE_O_FILES)
+$(SHARED_ASSET_DIR)/assets/audio/sequence_sizes.h: $(SEQUENCE_O_FILES)
 	$(AFILE_SIZES) $@ NUM_SEQUENCES SEQUENCE_SIZES .data $^
 
 -include $(DEP_FILES)

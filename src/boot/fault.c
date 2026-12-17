@@ -1123,6 +1123,8 @@ void Fault_Init(void) {
  * specified in arguments to `Fault_AddHungupAndCrashImpl`.
  */
 void Fault_HangupFaultClient(const char* exp1, const char* exp2) {
+    MM4MB_DBG_LOG("[MM4MB_DBG] FAULT HungUp thread=%d %s %s\n", osGetThreadId(NULL), exp1 != NULL ? exp1 : "(NULL)",
+                  exp2 != NULL ? exp2 : "(NULL)");
     osSyncPrintf("HungUp on Thread %d\n", osGetThreadId(NULL));
     osSyncPrintf("%s\n", exp1 != NULL ? exp1 : "(NULL)");
     osSyncPrintf("%s\n", exp2 != NULL ? exp2 : "(NULL)");

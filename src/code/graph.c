@@ -309,22 +309,27 @@ void Graph_ExecuteAndDraw(GraphicsContext* gfxCtx, GameState* gameState) {
     }
 
     if (THGA_IsCrash(&gfxCtx->polyOpa)) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] THGA_IsCrash polyOpa\n");
         PRINTF(T("POLY_OPA領域死亡\n", "POLY_OPA area death\n"));
         problem = true;
     }
     if (THGA_IsCrash(&gfxCtx->polyXlu)) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] THGA_IsCrash polyXlu\n");
         PRINTF(T("POLY_XLU領域死亡\n", "POLY_XLU area death\n"));
         problem = true;
     }
     if (THGA_IsCrash(&gfxCtx->overlay)) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] THGA_IsCrash overlay\n");
         PRINTF(T("OVERLAY領域死亡\n", "OVERLAY area death\n"));
         problem = true;
     }
     if (THGA_IsCrash(&gfxCtx->work)) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] THGA_IsCrash work\n");
         PRINTF(T("WORK領域死亡\n", "WORK area death\n"));
         problem = true;
     }
     if (THGA_IsCrash(&gfxCtx->debug)) {
+        MM4MB_DBG_LOG("[MM4MB_DBG] THGA_IsCrash debug\n");
         PRINTF(T("DEBUG領域死亡\n", "DEBUG area death\n"));
         problem = true;
     }

@@ -327,6 +327,7 @@ void* Play_EnsurePictoPhoto(PlayState* this) {
         if (this->pictoPhotoI8 != NULL) {
             bzero(this->pictoPhotoI8, PICTO_PHOTO_SIZE);
         }
+        MM4MB_DBG_LOG("[MM4MB_DBG] PictoAlloc ptr=0x%08X\n", (u32)(uintptr_t)this->pictoPhotoI8);
     }
     return this->pictoPhotoI8;
 }
@@ -2504,4 +2505,17 @@ void Play_Init(GameState* thisx) {
     gSaveContext.respawnFlag = 0;
     sBombersNotebookOpen = false;
     BombersNotebook_Init(&sBombersNotebook);
+#if MM_4MB_DEBUG_LOG
+    {
+        size_t dbgMaxFree = 0;
+        size_t dbgFree = 0;
+        size_t dbgAlloc = 0;
+
+        if (ZeldaArena_IsInitialized()) {
+            ZeldaArena_GetSizes(&dbgMaxFree, &dbgFree, &dbgAlloc);
+        }
+        MM4MB_DBG_LOG("[MM4MB_DBG] PlayInit scene=0x%02X room=%d zfree=%u\n", (u32)(u16)this->sceneId,
+                      this->roomCtx.curRoom.num, (u32)dbgFree);
+    }
+#endif
 }

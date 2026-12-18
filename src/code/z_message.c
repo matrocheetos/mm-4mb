@@ -881,12 +881,21 @@ void Message_GrowTextbox(PlayState* play) {
         msgCtx->textboxColorAlphaCurrent += msgCtx->textboxColorAlphaTarget / 8;
         msgCtx->stateTimer++;
     } else {
+#if MM_4MB_DISABLE_HIRES
+        msgCtx->stateTimer = 8;
+        sTextboxWidth = 256;
+        sTextboxTexWidth = 1024;
+        sTextboxHeight = 45;
+        sTextboxTexHeight = 1462;
+        msgCtx->textboxY = msgCtx->textboxYTarget + ((45 - sTextboxHeight) / 2);
+#else
         msgCtx->stateTimer = 8;
         sTextboxWidth = 512;
         sTextboxTexWidth = 512;
         sTextboxHeight = 89;
         sTextboxTexHeight = 731;
         msgCtx->textboxY = msgCtx->textboxYTarget + ((90 - sTextboxHeight) / 2);
+#endif
     }
 
     if (msgCtx->stateTimer == 8) {
@@ -900,7 +909,11 @@ void Message_GrowTextbox(PlayState* play) {
     if (!play->pauseCtx.bombersNotebookOpen) {
         msgCtx->textboxX = msgCtx->textboxXTarget + ((256 - sTextboxWidth) / 2);
     } else {
+#if MM_4MB_DISABLE_HIRES
+        msgCtx->textboxX = msgCtx->textboxXTarget + ((256 - sTextboxWidth) / 2);
+#else
         msgCtx->textboxX = msgCtx->textboxXTarget + ((512 - sTextboxWidth) / 2);
+#endif
     }
 }
 
@@ -1107,7 +1120,11 @@ void Message_DrawItemIcon(PlayState* play, Gfx** gfxP) {
     if (!play->pauseCtx.bombersNotebookOpen) {
         msgCtx->textPosX += 16;
     } else {
+#if MM_4MB_DISABLE_HIRES
+        msgCtx->textPosX += 25;
+#else
         msgCtx->textPosX += 50;
+#endif
     }
     *gfxP = gfx;
 }
@@ -2017,8 +2034,13 @@ void Message_LoadItemIcon(PlayState* play, u16 itemId, s16 arg2) {
     }
 
     if (play->pauseCtx.bombersNotebookOpen) {
+#if MM_4MB_DISABLE_HIRES
+        msgCtx->unk12010 = 38;
+        msgCtx->unk12014 = (msgCtx->unk12014 * 0.7f);
+#else
         msgCtx->unk12010 = ((msgCtx->unk12010 * 1.4f) + 2.0f);
         msgCtx->unk12014 = (msgCtx->unk12014 * 1.4f);
+#endif
     }
 
     msgCtx->choiceNum = 1;
@@ -2135,7 +2157,12 @@ void Message_DecodeHeader(PlayState* play) {
 
         msgCtx->msgBufPos++;
         if (msgCtx->itemId != 0xFE) {
+#if MM_4MB_DISABLE_HIRES
+            Message_LoadItemIcon(play, msgCtx->itemId,
+                                 msgCtx->textboxY + (play->pauseCtx.bombersNotebookOpen ? 5 : 10));
+#else
             Message_LoadItemIcon(play, msgCtx->itemId, msgCtx->textboxY + 10);
+#endif
         }
     }
 }
@@ -3283,10 +3310,17 @@ void Message_OpenText(PlayState* play, u16 textId) {
         } else
 #endif
         {
+#if MM_4MB_DISABLE_HIRES
+            msgCtx->textCharScale = 0.7f;
+            msgCtx->lineHeight = 0xB;
+            msgCtx->textPosXTarget = 0x28;
+            itemIconScale = 0.7f;
+#else
             msgCtx->textCharScale = 1.4f;
             msgCtx->lineHeight = 0x16;
             msgCtx->textPosXTarget = 0x32;
             itemIconScale = 1.4f;
+#endif
         }
     } else if (textId >= 0x4E20) {
         msgCtx->textIsCredits = true;
@@ -3493,8 +3527,13 @@ void Message_ContinueTextbox(PlayState* play, u16 textId) {
     msgCtx->textboxColorAlphaCurrent = msgCtx->textboxColorAlphaTarget;
 
     if (play->pauseCtx.bombersNotebookOpen) {
+#if MM_4MB_DISABLE_HIRES
+        msgCtx->textboxXTarget = 32;
+        msgCtx->textboxYTarget = 178;
+#else
         msgCtx->textboxXTarget = 34;
         msgCtx->textboxYTarget = 350;
+#endif
         Message_GrowTextbox(play);
         msgCtx->stateTimer = 1;
     }

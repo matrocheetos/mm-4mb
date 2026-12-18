@@ -1210,6 +1210,19 @@ def main() -> None:
         for seg_tlut_sym, seg_words in seg_tlut_defs:
             seg_hex = ", ".join(f"0x{w:016X}" for w in seg_words)
             header_additions.append(f"static u64 {seg_tlut_sym}[{len(seg_words)}] = {{\n    {seg_hex}\n}};")
+        # Resolve vanilla hardcoded segment 0x04 (gameplay_keep) limb DLs that shift under 4MB optimization
+        hardcoded_gk_syms = {
+            "0x04005360": "gZoraMaskDL",
+            "0x040056C0": "gDekuMaskDL",
+            "0x04005A10": "gGoronMaskDL",
+        }
+        replaced_gk = False
+        for hex_addr, sym_name in hardcoded_gk_syms.items():
+            if hex_addr in tex_src:
+                tex_src = tex_src.replace(hex_addr, sym_name)
+                replaced_gk = True
+        if replaced_gk and '#include "assets/objects/gameplay_keep/gameplay_keep.h"' not in tex_src:
+            header_additions.insert(0, '#include "assets/objects/gameplay_keep/gameplay_keep.h"')
         if header_additions:
             tex_src = tex_src.replace(h_inc, h_inc + "\n\n" + "\n".join(header_additions), 1)
 

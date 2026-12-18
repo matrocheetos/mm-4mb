@@ -630,20 +630,32 @@ void Message_DrawTextNES(PlayState* play, Gfx** gfxP, u16 textDrawPos) {
                     if (!play->pauseCtx.bombersNotebookOpen) {
                         msgCtx->textPosX += 16;
                     } else {
+#if MM_4MB_DISABLE_HIRES
+                        msgCtx->textPosX += 25;
+#else
                         msgCtx->textPosX += 50;
+#endif
                     }
                 } else if (msgCtx->choiceNum == 2) {
                     if (msgCtx->lineCount != 3) {
                         if (!play->pauseCtx.bombersNotebookOpen) {
                             msgCtx->textPosX += 10;
                         } else {
+#if MM_4MB_DISABLE_HIRES
+                            msgCtx->textPosX += 28;
+#else
                             msgCtx->textPosX += 57;
+#endif
                         }
                     } else if (lineNum >= 2) {
                         if (!play->pauseCtx.bombersNotebookOpen) {
                             msgCtx->textPosX += 10;
                         } else {
+#if MM_4MB_DISABLE_HIRES
+                            msgCtx->textPosX += 28;
+#else
                             msgCtx->textPosX += 57;
+#endif
                         }
                     }
                 }

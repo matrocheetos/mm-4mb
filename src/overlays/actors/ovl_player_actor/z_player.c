@@ -11204,10 +11204,12 @@ void Player_Init(Actor* thisx, PlayState* play) {
         Player_OverrideBlureColors(play, this, 0, 4);
 
         tireMark = Effect_GetByIndex(this->meleeWeaponEffectIndex[2]);
-        if (this->transformation == PLAYER_FORM_GORON) {
-            tireMark->color = D_8085D338;
-        } else {
-            tireMark->color = D_8085D33C;
+        if (tireMark != NULL) {
+            if (this->transformation == PLAYER_FORM_GORON) {
+                tireMark->color = D_8085D338;
+            } else {
+                tireMark->color = D_8085D33C;
+            }
         }
 
         if ((this->csAction == PLAYER_CSACTION_9) || (this->csAction == PLAYER_CSACTION_93)) {

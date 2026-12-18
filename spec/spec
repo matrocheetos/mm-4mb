@@ -609,6 +609,15 @@ beginseg
     name "code"
     compress
     after "dmadata"
+    // Place RSP microcode objects first so their .rodata payloads (which are DMA'd in
+    // SP_UCODE_DATA_SIZE=0x800 chunks, larger than each payload) are followed by immutable
+    // .rodata instead of live .bss (prevents ares DMEM cache-coherence violations at 0 extra RAM).
+    include "$(BUILD_DIR)/rsp/aspMain.o"
+#if MM_VERSION < N64_US
+    include "$(BUILD_DIR)/rsp/gspF3DZEX2.NoN.PosLight.fifo_legacy.o"
+#endif
+    include "$(BUILD_DIR)/rsp/gspF3DZEX2.NoN.PosLight.fifo.o"
+    include "$(BUILD_DIR)/rsp/gspS2DEX2.fifo.o"
     include "$(BUILD_DIR)/src/code/z_en_a_keep.o"
     include "$(BUILD_DIR)/src/code/z_en_item00.o"
     include "$(BUILD_DIR)/src/code/z_eff_blure.o"
@@ -792,12 +801,6 @@ beginseg
     include "$(BUILD_DIR)/assets/audio/sequence_font_table.o"
     include "$(BUILD_DIR)/src/audio/tables/sequence_table.o"
     include "$(BUILD_DIR)/src/audio/tables/samplebank_table.o"
-    include "$(BUILD_DIR)/rsp/aspMain.o"
-#if MM_VERSION < N64_US
-    include "$(BUILD_DIR)/rsp/gspF3DZEX2.NoN.PosLight.fifo_legacy.o"
-#endif
-    include "$(BUILD_DIR)/rsp/gspF3DZEX2.NoN.PosLight.fifo.o"
-    include "$(BUILD_DIR)/rsp/gspS2DEX2.fifo.o"
 #if !MM_4MB_MODE
     include "$(BUILD_DIR)/rsp/njpgdspMain.o"
 #endif

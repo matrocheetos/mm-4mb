@@ -105,7 +105,7 @@ PlayState* Effect_GetPlayState(void) {
 }
 
 void* Effect_GetByIndex(s32 index) {
-    if (index == TOTAL_EFFECT_COUNT) {
+    if ((index < 0) || (index >= TOTAL_EFFECT_COUNT)) {
         return NULL;
     }
 
